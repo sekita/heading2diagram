@@ -4,6 +4,7 @@ title: "heading2diagram"
 type: software
 version: "2.0.0"
 date-released: "2026-11-29"
+doi: 10.5281/zenodo.24644589
 license: MIT
 authors:
   - family-names: "Sekita"
