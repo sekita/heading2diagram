@@ -1,14 +1,17 @@
 # heading2diagram
 
-**heading2diagram** は、Markdown に似た「見出し形式」のテキストから、Mermaid または PlantUML の図表ソースを生成するコマンドラインツールである。
+**heading2diagram** は、Markdown 文書中に記述した「見出し形式」のテキストから、Mermaid または PlantUML の図表ソースを生成するコマンドラインツールである。
 
 - English: [README.md](README.md)
 - 見出し形式の文法: [docs/見出し形式文法.md](docs/見出し形式文法.md)
 - 使用例: [examples/README_jp.md](examples/README_jp.md)
+- 変更履歴: [CHANGELOG.md](CHANGELOG.md)
 
 ## バージョン
 
-`1.1.0`
+`2.0.0`
+
+バージョン 2.0.0 では、見出し形式をコードフェンスで囲んで記述する方式に変更し、1つの Markdown ファイルに複数のダイアグラムを記述できるようにした。また、図種 `genogram`（家系図）と、逆矢印・双方向矢印の線種を追加し、`star` の `--layout tight` を改善した。1.1.0 からの移行方法は「[1.1.0 からの移行](#110-からの移行)」を参照すること。
 
 ## 動作環境
 
@@ -19,41 +22,63 @@ Mermaid または PlantUML の図そのものを描画する場合は、生成�
 
 ## 基本的な使い方
 
-リポジトリを取得した後、次のように実行する。
+Markdown 文書の中に、開始フェンス行の情報文字列を `heading2diagram` としたコードブロックを書き、その中に見出し形式を記述する。開始フェンス行の `heading2diagram` の後には、図種や図全体のオプション（ブロックオプション）を記述する。
+
+````markdown
+# 会議の資料
+
+準備作業を階層フローチャートで示す。
+
+```heading2diagram -t hier-flow --direction LR
+# 会議の準備
+## 議題の確定
+## 資料作成
+### 前回議事録
+### 提案書
+## 会場手配
+```
+
+本文はそのまま残る。
+````
+
+この文書を次のように変換する。
 
 ```sh
 python heading2diagram.py INPUT.md
 ```
 
-生成する図種を明示する場合は `-t` を使用する。
-
-```sh
-python heading2diagram.py INPUT.md -t hier-flow
-```
-
 出力をファイルへ保存する場合は `-o` を使用する。
 
 ```sh
-python heading2diagram.py INPUT.md -t hier-flow -o output.md
+python heading2diagram.py INPUT.md -o OUTPUT.md
 ```
 
-複数の図種を一度に指定することもできる。
+各 `heading2diagram` ブロックは、生成された図定義のコードブロック（Mermaid は ```` ```mermaid ````、PlantUML は ```` ```plantuml ````）に置き換えられる。ブロック以外の本文や、他の言語を指定したコードブロックの内容は変更せずにそのまま出力する。
 
-```sh
-python heading2diagram.py INPUT.md -t hier-mind hier-block hier-flow -o output.md
-```
+- 1つの Markdown ファイルに `heading2diagram` ブロックをいくつでも記述できる。
+- 1つのブロックで `-t` に図種を複数並べると、それぞれの図定義を空行で区切って連続して出力する。
+- フェンスにはバッククォート3個以上（```` ``` ````）またはチルダ3個以上（`~~~`）を使用できる。
+- 4個のバッククォート（```` ```` ````）などで囲んだコードブロックの中にある `heading2diagram` ブロックは変換しない。使い方の説明文書に入力例を載せる場合に利用できる。
 
-利用可能な引数は次のコマンドで確認できる。
+## ブロックオプション
 
-```sh
-python heading2diagram.py -h
-```
+ブロックオプションは、開始フェンス行の `heading2diagram` の後に、コマンドラインと同じ形式で記述する。空白を含む値は引用符で囲む。
 
-`-t` を省略した場合は、入力条件を満たす図種を判定し、生成可能な図を出力する。入力条件を満たさない図種は警告を出してスキップする。一方、`-t` で図種を明示した場合、その図種の入力条件を満たさなければエラーとして終了する。
+````text
+```heading2diagram -t star --degree 30 --line dotted
+````
+
+`-t` / `--type` で生成する図種を指定する。
+
+- `-t` を省略した場合は、既定の図種（`genogram` と、`table` 以外の table系を除くすべて）について入力条件を判定し、条件を満たす図種をすべて生成する。条件を満たさない図種は警告を出してスキップする。
+- `-t` で図種を明示した場合、その図種の入力条件を満たさなければエラーとして終了する。
+- ブロックオプションに誤りがある場合（未知の図種ID、選択肢外の値など）もエラーとして終了する。
+
+エラーで終了した場合は、出力ファイルを作成しない（標準出力にも出力しない）。コマンドラインで指定できるのは入力ファイルと `-o` のみであり、`python heading2diagram.py -h` で確認できる。
 
 ## 見出し形式
 
-見出し形式では、行頭の `#` の個数によって階層構造を表す。`#` が1個増えると親要素の子要素となり、同じ個数の `#` を持つ要素は同じ階層の兄弟要素となる。
+見出し形式では、行頭の `#` の個数によって階層構造を表す。`#` が1個増えると親要素の子要素となり、同じ個数の `#` を持つ要素は同じ階層の兄弟要素となる。`#` の後には空白を1個以上置く。
 
 ```text
 # 会議の準備
@@ -67,15 +92,9 @@ python heading2diagram.py -h
 ### 備品確認
 ```
 
-例えば、上記を階層フローチャートへ変換するには次のように実行する。
-
-```sh
-python heading2diagram.py examples/example1.md -t hier-flow
-```
+ブロック内の空行は無視する。見出し行でも空行でもない行は、警告を出して無視する。
 
 ## 図種
-
-図種IDは `-t` / `--type` で指定する。
 
 | 目的 | 図種ID |
 |---|---|
@@ -90,14 +109,16 @@ python heading2diagram.py examples/example1.md -t hier-flow
 | 手順・流れを表す | `struct-flow` |
 | 2つの観点による4象限を表す | `quadrant` |
 | 中心の要素と周囲の要素を放射状に表す | `star` |
+| 家族関係を家系図で表す | `genogram` |
 
-接続線ラベルを含む入力に対して `hier-mind` を指定した場合は、`hier-mindlabel` が自動的に用いられる。
+接続線ラベルを含む入力に対して `hier-mind` を指定した場合は、`hier-mindlabel` が自動的に用いられる。`genogram` は既定の図種に含まれないため、`-t genogram` で指定する。
 
 ### 放射状の図（`star`）
 
-`star` はバージョン 1.1.0 で追加した図種である。第1階層に中心の要素を1個、第2階層に周囲の要素を記述する。周囲の要素は、中心の真上から始めて、記述順に時計回りで配置される。第3階層以下は記述しない。
+第1階層に中心の要素を1個、第2階層に周囲の要素を記述する。周囲の要素は、中心の真上（`--degree` で変更可能）から始めて、記述順に時計回りで配置される。第3階層以下は記述しない。
 
-```text
+````markdown
+```heading2diagram -t star
 # 円形;会議の準備:#ffd
 ## 議題の確定
 ## |前回議事録|実線矢印;資料作成
@@ -105,11 +126,39 @@ python heading2diagram.py examples/example1.md -t hier-flow
 ## |会場確定|点線矢印;日程調整
 ## 角丸;備品確認
 ```
+````
 
-```sh
-python heading2diagram.py examples/example8.md -t star
-python heading2diagram.py examples/example8.md -t star --degree 30 --line dotted
+`--layout tight` を指定すると、各ブロックが格子の1列を占め、ブロックの無い行・列を詰めた小さな配置となる。線ラベルのある方向には、ラベル用の空き行・空き列を1つ設ける。このとき `--span`、`--radius`、`--blockWidth` は使用しない。
+
+### 家系図（`genogram`）
+
+バージョン 2.0.0 で追加した図種である。第1階層に最上位の世代の世帯を1個記述し、「#」を増やして子の世代を記述する。各要素は1人の人物、または `&結婚` / `&離婚` で結んだ夫婦である。
+
+````markdown
+```heading2diagram -t genogram
+# m亡祖父&結婚f祖母
+## m父&結婚f母
+### m本人＊
+### f妹
+## f叔母&離婚m
+### q
 ```
+````
+
+| 記述 | 意味 | 表現 |
+|---|---|---|
+| 先頭の `m` / `f` / `q`（全角 `ｍ` / `ｆ` / `ｑ` も可） | 男性 / 女性 / その他・不明 | 四角 / 台形 / 円形の枠 |
+| 性別記号の後の文字列 | 人物の名前（省略すると空欄の図形） | 枠内の文字 |
+| `人物&結婚人物`（`＆` も可） | 結婚している夫婦 | 2人の間に黒丸 |
+| `人物&離婚人物` | 離婚した夫婦 | 2人の間に `//` を書いた白丸 |
+| 名前が `亡` で始まる | 故人 | 黒の塗りつぶし・白文字 |
+| 名前が `＊`（全角）で終わる | 強調 | 黄色の塗りつぶし・太枠 |
+| 名前が `本人`（`＊` を除く） | 本人 | 二重枠（男性はサブ、女性は六角、その他は重円） |
+
+- 子の世代は、親の世帯が夫婦なら夫婦の間の丸から、1人ならその人物から線で結ぶ。
+- 夫婦のうち、名前を書いた側をその世代の家族（子として親と結ぶ人物）とする。両方に名前がある場合は左側（`&` の前）とする。
+- `--layout` で世代間や横方向の間隔を変更できる（`tight` では世代間の空き行なし、`spacyY` / `spacyXY` では2行、それ以外では1行）。
+- `|ラベル|`、線種、形状、色の指定は使用しない。
 
 ## 要素ごとの属性指定
 
@@ -131,14 +180,24 @@ python heading2diagram.py examples/example8.md -t star --degree 30 --line dotted
 
 ### 接続線の種類
 
-| 日本語指定 | 英語指定 |
-|---|---|
-| 実線 | `solid` |
-| 点線 | `dotted` |
-| 太線 | `thick` |
-| 実線矢印 | `solidArrow` |
-| 点線矢印 | `dottedArrow` |
-| 太線矢印 | `thickArrow` |
+バージョン 2.0.0 で、逆矢印と双方向矢印を追加した。
+
+| 日本語指定 | 英語指定 | `hier-mind` | `hier-flow`, `struct-flow` | `hier-block`, `star` |
+|---|---|---|---|---|
+| 実線 | `solid` | ○ | ○ | ○ |
+| 点線 | `dotted` | ○ | ○ | ○ |
+| 太線 | `thick` | ○ | ○ | ○ |
+| 実線矢印 | `solidArrow` | △ | ○ | ○ |
+| 点線矢印 | `dottedArrow` | △ | ○ | ○ |
+| 太線矢印 | `thickArrow` | △ | ○ | ○ |
+| 実線逆矢印 | `solidReverseArrow` | △ | △ | ○ |
+| 点線逆矢印 | `dottedReverseArrow` | △ | △ | ○ |
+| 太線逆矢印 | `thickReverseArrow` | △ | △ | ○ |
+| 実線双方向矢印 | `solidBidirectionalArrow` | △ | △ | ○ |
+| 点線双方向矢印 | `dottedBidirectionalArrow` | △ | △ | ○ |
+| 太線双方向矢印 | `thickBidirectionalArrow` | △ | △ | ○ |
+
+△は、警告を出して矢印の無い同じ種類の線（実線・点線・太線）として描くことを表す。逆矢印は子から親へ向かう矢印、双方向矢印は両端に矢印の付いた線である。なお、`hier-mind` では要素ごとの線種指定は使用できず（警告を出して無視する）、`--line` による図全体の線種のみが有効である。
 
 ### 枠の形
 
@@ -173,37 +232,69 @@ RGBを表す3桁または6桁の16進数として、先頭に `#` を付ける�
 
 ## 図全体のオプション
 
+以下はブロックオプションとして開始フェンス行に記述する。
+
 | オプション | 主な適用図種 | 指定値 |
 |---|---|---|
 | `--direction` | `hier-*` | `TB`, `TD`, `BT`, `LR`, `RL` |
-| `--layout` | `hier-*`, `struct-flow`, `star` | `tight`, `normal`, `spacyX`, `spacyY`, `spacyXY`, `spacyPadding` |
-| `--line` | `hier-*`, `struct-flow`, `star` | `dotted`, `solid`, `thick`, `dottedArrow`, `solidArrow`, `thickArrow` |
+| `--layout` | `hier-*`, `struct-flow`, `star`, `genogram` | `tight`, `normal`, `spacyX`, `spacyY`, `spacyXY`, `spacyPadding` |
+| `--line` | `hier-*`, `struct-flow`, `star` | 上記「接続線の種類」の英語指定12種 |
 | `--arrowDirection` | `hier-flow`, `hier-block`, `star` | `default`, `reverse` |
 | `--curve` | `hier-flow` | `default`, `linear`, `bumpX`, `bumpY`, `cardinal`, `catmullRom`, `monotoneX`, `monotoneY`, `natural`, `step` |
 | `--degree` | `star` | 周囲の最初の要素を置く角度（度）。既定は `0`（真上）で、時計回りに増える |
-| `--span` | `star` | 各ブロックが占める格子の列数（1以上の整数）。既定は `4` |
-| `--radius` | `star` | 中心からの距離（推定ピクセル）。既定は自動 |
-| `--blockWidth` | `star` | 配置計算に用いるブロック幅（推定ピクセル）。既定は最も幅の広いブロックの推定幅 |
+| `--span` | `star` | 各ブロックが占める格子の列数（1以上の整数）。既定は `4`。`--layout tight` では使用しない |
+| `--radius` | `star` | 自動的に選んだ中心からの距離に対する倍率（正の数）。既定は自動（倍率1に相当） |
+| `--blockWidth` | `star` | 配置計算に用いるブロック幅の、最も幅の広いブロックの推定幅に対する倍率（正の数）。既定は `1` |
 
-ここで `hier-*` は説明上の総称であり、実際の図種IDではない。詳細は [見出し形式文法](docs/見出し形式文法.md) を参照すること。
+ここで `hier-*` は説明上の総称であり、実際の図種IDではない。`--radius` を指定した場合は、線ラベルの余白は考慮せず、ブロックどうしが重ならないことのみを確認する。重なる場合はエラーとなる。詳細は [見出し形式文法](docs/見出し形式文法.md) を参照すること。
+
+## 1.1.0 からの移行
+
+1.1.0 では、見出し形式だけを記述したファイルを入力とし、図種やオプションをコマンドラインで指定していた。2.0.0 では、次のように入力ファイルの内容を `heading2diagram` ブロックで囲み、オプションを開始フェンス行へ移す。
+
+```sh
+# 1.1.0
+python heading2diagram.py input.md -t hier-flow --direction LR -o output.md
+```
+
+````markdown
+<!-- 2.0.0 の input.md -->
+```heading2diagram -t hier-flow --direction LR
+# 会議の準備
+## 議題の確定
+```
+````
+
+```sh
+# 2.0.0
+python heading2diagram.py input.md -o output.md
+```
+
+このほか、次の点が変わっている。
+
+- 出力の各図の前に付けていた `## 図種ID (オプション)` 形式の見出し行は出力しない。
+- `star` の `--radius` と `--blockWidth` は、推定ピクセル値ではなく倍率で指定する。
+- `heading2diagram` ブロックを含まないファイルを入力した場合は、警告を出して入力をそのまま出力する。
 
 ## 使用例
 
-`examples/` には、日本語の入力例8種類（`example1.md`〜`example8.md`）と、それぞれの参照出力16個（`out1_*.md`〜`out8_*.md`）を収録している。
+`examples/` には、日本語の入力例10種類（`example1.md`〜`example10.md`）と、それぞれの変換結果（`out1.md`〜`out10.md`）を収録している。各入力例は、複数の `heading2diagram` ブロックを含む Markdown 文書である。
 
 ```text
 examples/
-├── example1.md  # 基本階層
-├── example2.md  # 形状・色・接続線ラベル
-├── example3.md  # fishBone / 逆向き階層
-├── example4.md  # Venn図
-├── example5.md  # 表
-├── example6.md  # 4象限
-├── example7.md  # 円グラフ
-└── example8.md  # 放射状の図（star）
+├── example1.md   # 基本階層（1ブロックで複数図種）
+├── example2.md   # 形状・色・接続線ラベル
+├── example3.md   # fishBone / 逆向き階層
+├── example4.md   # ベン図
+├── example5.md   # 表
+├── example6.md   # 4象限
+├── example7.md   # 円グラフ
+├── example8.md   # 放射状の図（star、--layout tight を含む）
+├── example9.md   # 家系図（genogram）
+└── example10.md  # 逆矢印・双方向矢印
 ```
 
-各コマンドと対応する出力については [examples/README_jp.md](examples/README_jp.md) を参照すること。
+各入力例と変換結果については [examples/README_jp.md](examples/README_jp.md) を参照すること。
 
 ## テスト
 
@@ -213,7 +304,7 @@ examples/
 python -m unittest discover -s tests -v
 ```
 
-現バージョンでは、`examples/` のすべての参照出力とプログラム出力が完全一致することを確認している。
+現バージョンでは、`examples/` のすべての変換結果とプログラム出力が完全一致すること、`heading2diagram` ブロック以外の部分がそのまま出力されること、ブロックオプションの誤りや入力条件違反がエラー終了となることを確認している。
 
 ## 入力誤りへの対応
 
@@ -221,7 +312,8 @@ python -m unittest discover -s tests -v
 
 - 見出しとして解釈できない行は警告を出して無視する。
 - `#` の階層が飛んだ場合は、直前の階層の子要素として補正し、警告する。
-- 警告・エラーは標準エラー出力へ出力する。
+- 終了フェンス行の無いブロックは、警告を出してファイル末尾までを本文とする。
+- 警告・エラーは標準エラー出力へ出力する。行番号は Markdown ファイル全体での行番号であり、図種ごとの警告には `N行目のブロック`（開始フェンス行の行番号）を付ける。
 - `-t` を省略した場合、条件を満たさない図種のみをスキップする。
 - `-t` で図種を指定した場合、その図種の条件違反はエラーとなる。
 
@@ -232,18 +324,21 @@ heading2diagram/
 ├── heading2diagram.py
 ├── README.md
 ├── README_jp.md
+├── CHANGELOG.md
 ├── CITATION.cff
 ├── LICENSE
 ├── VERSION
+├── MANIFEST.sha256
 ├── docs/
 │   ├── 見出し形式文法.md
 │   └── headingBasedFormatSyntax.md
 ├── examples/
 │   ├── README.md
 │   ├── README_jp.md
-│   ├── example1.md ... example8.md   # 日本語の入力例
-│   ├── example1_en.md ... example8_en.md   # 英語の入力例
-│   └── out*.md   # 参照出力
+│   ├── example1.md ... example10.md         # 日本語の入力例
+│   ├── example1_en.md ... example10_en.md   # 英語の入力例
+│   ├── out1.md ... out10.md                 # 日本語の変換結果
+│   └── out1_en.md ... out10_en.md           # 英語の変換結果
 └── tests/
     └── test_examples.py
 ```
@@ -255,4 +350,3 @@ heading2diagram/
 ## 引用
 
 引用情報は [`CITATION.cff`](CITATION.cff) に記載している。
-

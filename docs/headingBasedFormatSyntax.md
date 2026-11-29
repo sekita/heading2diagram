@@ -4,7 +4,19 @@
 
 The heading format is a text notation that represents a hierarchical structure by the number of `#` characters written at the beginning of a line [2]. Increasing the number of `#` characters by one represents a child element of the parent element, while elements with the same number of `#` characters represent sibling elements at the same hierarchy level.
 
-The types of diagrams that can be generated from the heading format are shown in **Table 1**, organized by the type of information to be represented. The diagram type ID is specified using the `-t` command-line option.
+The heading format is written in a Markdown document as a code block whose opening fence has the info string `heading2diagram` (a heading2diagram block). After `heading2diagram` on the opening fence line, the diagram types to generate and the options for the entire diagram (block options) are written (Sections 3 and 4).
+
+````markdown
+```heading2diagram -t hier-flow --direction LR
+# Meeting preparation
+## Finalize agenda
+## Prepare materials
+```
+````
+
+A Markdown document may contain any number of heading2diagram blocks. Each block is replaced with a code block containing the generated diagram source, while text outside the blocks and code blocks in other languages are output unchanged. Fences use three or more backticks or three or more tildes, and the closing fence uses the same character at least as many times as the opening fence. A heading2diagram block written inside another code block is not converted.
+
+The types of diagrams that can be generated from the heading format are shown in **Table 1**, organized by the type of information to be represented. The diagram type ID is specified with the `-t` block option. Several type IDs may be listed after `-t`; the corresponding diagrams are output in the order listed.
 
 **Table 1. Quick Reference for the Heading Format**
 
@@ -21,10 +33,11 @@ The types of diagrams that can be generated from the heading format are shown in
 | Represent information consisting of rows and columns. Make the header row and column N bold. `c` centers the elements. | table, tableN, tablec, tableNc | Each first-level element becomes the first column of a row, and the following second-level elements become the second and subsequent columns. Specify `1`, `2`, or `3` for N. |
 | Represent four quadrants based on two perspectives | quadrant | Specify two first-level elements representing the left and right sides of the horizontal axis. Under each, specify two second-level elements representing the lower and upper parts of the vertical axis. Each quadrant may contain up to nine third-level elements: the first is the quadrant heading, and up to eight subsequent elements are items within the quadrant. |
 | Represent a central element and its surrounding elements as a radial (star) diagram | star | Use a single first-level element as the center, and describe the surrounding elements at the second level. The second-level elements are placed clockwise around the center in the order in which they are written. Third and lower levels must not be used. See Table 2 for attribute specifications. |
+| Represent family relationships as a genogram | genogram | Use a single first-level element as the household of the top generation, and describe the children's generations by increasing the number of `#` characters. Each element is one person or a couple joined by `&結婚` or `&離婚`. See Section 3. Generated only when specified explicitly with `-t`. |
 
 ## 2. Attribute Specifications for Individual Elements
 
-In `hier-mind`, `hier-flow`, `hier-block`, `struct-flow`, and `star`, attributes can be added to individual elements to specify the frame shape, labels on connecting lines, connecting-line type, and fill color (**Table 2**). These element-level specifications take precedence over the diagram-wide specifications in Table 3. In the following sections, the first three diagram types are collectively referred to as `hier-*`. This is only a collective term used for explanation and does not mean that `hier-*` can be specified as a diagram type ID.
+In `hier-mind`, `hier-flow`, `hier-block`, `struct-flow`, and `star`, attributes can be added to individual elements to specify the frame shape, labels on connecting lines, connecting-line type, and fill color (**Table 2**). These element-level specifications take precedence over the diagram-wide specifications in Table 4. In the following sections, the first three diagram types are collectively referred to as `hier-*`. This is only a collective term used for explanation and does not mean that `hier-*` can be specified as a diagram type ID.
 
 Excluding the leading `#` characters used to indicate the hierarchy level, the basic format is as follows:
 
@@ -52,6 +65,14 @@ The following specifications can be used for connecting lines. The terms in pare
 - Solid arrow (`solidArrow`)
 - Dotted arrow (`dottedArrow`)
 - Thick arrow (`thickArrow`)
+- Solid reverse arrow (`solidReverseArrow`)
+- Dotted reverse arrow (`dottedReverseArrow`)
+- Thick reverse arrow (`thickReverseArrow`)
+- Solid bidirectional arrow (`solidBidirectionalArrow`)
+- Dotted bidirectional arrow (`dottedBidirectionalArrow`)
+- Thick bidirectional arrow (`thickBidirectionalArrow`)
+
+A reverse arrow points from the child element to the parent element, and a bidirectional arrow has arrowheads at both ends. Reverse and bidirectional arrows can be used in `hier-block` and `star`. If they are specified in `hier-flow` or `struct-flow`, a warning is issued and the line is treated as the same kind of line (solid, dotted, or thick) without arrowheads.
 
 For `hier-mind`, line types containing arrows must not be used.
 
@@ -97,42 +118,73 @@ If a label is specified on a connecting line in `hier-mind`, `hier-mindlabel` is
 | **Attribute** | **Position / Format** | **Description** |
 |---|---|---|
 | Label on connecting line | `|label|` | A string displayed on the connecting line from the parent element to the current element |
-| Connecting-line type | `lineType;` | The type of connecting line leading to the current element. Arrows are not permitted in `hier-mind`. |
+| Connecting-line type | `lineType;` | The type of connecting line leading to the current element. Arrows are not permitted in `hier-mind`. Reverse and bidirectional arrows are available only in `hier-block` and `star`. |
 | Frame shape | `shape;` | The shape of the frame surrounding the current element. Not applicable to `hier-mind`. |
 | Fill color | `:#color` | The color inside the frame of the current element |
 
-## 3. Command-Line Options for the Entire Diagram
+## 3. Writing a Genogram
 
-For `hier-*`, `struct-flow`, and `star`, options can be added to the execution command shown in Section 4.1 to change the overall diagram direction, connecting lines, spacing, and other settings. The available options can also be checked using the following command:
+In `genogram`, write the household of the top generation as a single first-level element, and describe the children's generations by increasing the number of `#` characters. Each element is one person, or a couple joined by `&結婚` (married) or `&離婚` (divorced). The full-width `＆` may be used instead of `&`.
 
-```sh
-python heading2diagram.py -h
+```text
+# m亡Grandfather&結婚fGrandmother
+## mFather&結婚fMother
+### m本人＊
+### fSister
+## fAunt&離婚m
+### q
 ```
 
-The values available for each option are shown in **Table 3**. For each option, the first value listed is the default.
+A person is written as a leading gender symbol followed by a name (**Table 3**). If the name is omitted, a blank figure is drawn. The markers `&結婚`, `&離婚`, `亡`, `本人`, and `＊` are fixed tokens and are written as is in English documents too.
 
-**Table 3. Command-Line Options for the Entire Diagram  
+**Table 3. Persons and Couples in genogram**
+
+| **Notation** | **Meaning** | **Rendering** |
+|---|---|---|
+| Leading `m`, `f`, or `q` (full-width `ｍ`, `ｆ`, `ｑ` also accepted) | Male, female, other or unknown | Rectangle, trapezoid, or circle frame |
+| `person&結婚person` | Married couple | A black dot between the two, connected by lines |
+| `person&離婚person` | Divorced couple | A white circle marked `//` between the two, connected by lines |
+| `亡` at the beginning of the name | Deceased | Black fill with white text |
+| Full-width `＊` at the end of the name | Emphasized | Yellow fill with a thick border |
+| Name `本人` (ignoring a trailing `＊` and anything from `\n`) | Self (the index person) | Double frame (`fr-rect` for male, `hex` for female, `dbl-circ` for other or unknown) |
+
+Elements of a child generation are connected to the dot between a couple if the parent household is a couple, or to the person if it is a single person. In a couple, the person whose name is written is treated as the family member of that generation (the person connected to the parents); if both names are written, the person before `&` is used. It is therefore advisable to write the blood relative before `&`.
+
+Labels on connecting lines, line types, frame shapes, and colors are not used in `genogram`. Writing two or more `&結婚` / `&離婚` separators in one element, writing a person that does not begin with a gender symbol, or writing two or more first-level elements violates the input conditions.
+
+## 4. Block Options for the Entire Diagram
+
+For `hier-*`, `struct-flow`, `star`, and `genogram`, options can be added to the opening fence line of a heading2diagram block to change the overall diagram direction, connecting lines, spacing, and other settings. Options are written in the same form as command-line options, and values containing spaces are quoted.
+
+````text
+```heading2diagram -t star --degree 30 --line dotted
+````
+
+The values available for each option are shown in **Table 4**. For each option, the first value listed is the default.
+
+**Table 4. Block Options for the Entire Diagram  
 (Options that do not apply to the selected diagram type are ignored. The first value is the default.)**
 
 | **Option** | **Applicable Diagram Types** | **Values** | **Meaning** |
 |---|---|---|---|
+| `-t` (`--type`) | all | Type IDs in Table 1 (one or more) | Specifies the diagram types to generate. If omitted, every type whose input conditions are met is generated, excluding `genogram` and the table variants other than `table`. |
 | `--direction` | hier-* | TB (TD), LR, RL, BT | Specifies the direction in which the hierarchy expands. |
-| `--line` | hier-*, struct-flow, star | solid, dotted, thick, solidArrow, dottedArrow, thickArrow | Specifies the default connecting-line type used throughout the diagram. |
-| `--layout` | hier-*, struct-flow, star | normal, tight, spacyX, spacyY, spacyXY, spacyPadding | Specifies spacing and margins between elements. `spacyPadding` increases the padding between the frame and the element name. |
+| `--line` | hier-*, struct-flow, star | solid, dotted, thick, solidArrow, dottedArrow, thickArrow, solidReverseArrow, dottedReverseArrow, thickReverseArrow, solidBidirectionalArrow, dottedBidirectionalArrow, thickBidirectionalArrow | Specifies the default connecting-line type used throughout the diagram. |
+| `--layout` | hier-*, struct-flow, star, genogram | normal, tight, spacyX, spacyY, spacyXY, spacyPadding | Specifies spacing and margins between elements. `spacyPadding` increases the padding between the frame and the element name. For `star`, `tight` makes each block occupy one grid column and removes grid rows and columns without blocks. |
 | `--arrowDirection` | hier-flow, hier-block, star | default, reverse | Specifies the direction of arrows when arrows are used. `reverse` reverses the default direction. |
 | `--curve` | hier-flow | default, linear, bumpX, bumpY, step, cardinal, catmullRom, monotoneX, monotoneY, natural | Specifies the type of curve used for connecting lines. See the Mermaid documentation for details. |
 | `--degree` | star | 0, or any number | Specifies the angle, in degrees, of the first surrounding element. 0 is directly above the center, and angles increase clockwise. The other elements are placed at equal angular intervals. |
-| `--span` | star | 4, or an integer of 1 or more | Specifies the number of grid columns occupied by each block. Larger values allow finer horizontal placement. |
-| `--radius` | star | (automatic), or a positive number | Specifies the distance from the center to the surrounding elements, in estimated pixels. If omitted, the distance is chosen automatically so that blocks and line labels do not overlap. If the specified distance causes an overlap, an error is reported. |
-| `--blockWidth` | star | (automatic), or a positive number | Specifies the block width used for the layout calculation, in estimated pixels. If omitted, the estimated width of the widest block is used. |
+| `--span` | star | 4, or an integer of 1 or more | Specifies the number of grid columns occupied by each block. Larger values allow finer horizontal placement. Not used with `--layout tight`. |
+| `--radius` | star | (automatic), or a positive number | Specifies a ratio applied to the automatically chosen distance from the center to the surrounding elements. If omitted, the distance is chosen automatically so that blocks and line labels do not overlap. If blocks overlap at the specified ratio, an error is reported. Not used with `--layout tight`. |
+| `--blockWidth` | star | (automatic), or a positive number | Specifies the block width used for the layout calculation as a ratio to the estimated width of the widest block. If omitted, 1 is used. Not used with `--layout tight`. |
 
-## 4. Design Policy for Input Errors
+## 5. Design Policy for Input Errors
 
 The heading format is designed to continue processing as far as possible even when part of the input contains errors, so that problematic portions can still be identified and reviewed as text. Therefore, the following policies are adopted for input errors.
 
 ### (1) Continue Processing
 
-For lines that cannot be interpreted as headings, empty lines, or specifications that do not conform to the required format, a warning is issued and the relevant portion is ignored. Processing then continues as far as possible.
+For lines that cannot be interpreted as headings, empty lines, or specifications that do not conform to the required format, a warning is issued and the relevant portion is ignored. Processing then continues as far as possible. A heading2diagram block without a closing fence is treated as extending to the end of the file, with a warning.
 
 ### (2) Recovery from Local Errors
 
@@ -140,8 +192,8 @@ If a hierarchy level is skipped—for example, if `###` appears immediately afte
 
 ### (3) Identification of Problematic Locations
 
-Warnings and errors are written to standard error as single-line text messages containing the line number. Each message uses a short format beginning with `warning` or `error:`, making sequential review with a screen reader easier.
+Warnings and errors are written to standard error as single-line text messages containing the line number. Line numbers refer to the whole Markdown document, and diagram-level warnings and errors indicate the line number of the opening fence of the block concerned as `N行目のブロック` ("the block at line N"). Each message uses a short format beginning with `warning:` or `error:`, making sequential review with a screen reader easier. The message text is in Japanese.
 
-If `-t` is not specified, the required input conditions for each diagram type (**Table 1**) are evaluated individually. If the input does not satisfy the conditions for a particular diagram type, generation of only that type is skipped, while generation continues for other types whose conditions are satisfied.
+If `-t` is not specified in the block options, the required input conditions for each diagram type (**Table 1**) are evaluated individually. If the input does not satisfy the conditions for a particular diagram type, generation of only that type is skipped, while generation continues for other types whose conditions are satisfied.
 
-On the other hand, if a diagram type is explicitly specified using `-t` and the input does not satisfy the conditions required for that type, the unmet conditions are reported as errors and processing terminates.
+On the other hand, if a diagram type is explicitly specified using `-t` and the input does not satisfy the conditions required for that type, the unmet conditions are reported as errors and processing terminates. Errors in block options (an unknown type ID, a value outside the allowed choices, and so on) are also reported as errors. If an error occurs in any block, nothing is output for the document.

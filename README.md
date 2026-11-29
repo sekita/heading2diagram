@@ -1,14 +1,17 @@
 # heading2diagram
 
-**heading2diagram** is a command-line tool that converts a Markdown-like heading format into Mermaid or PlantUML diagram source.
+**heading2diagram** is a command-line tool that converts a Markdown-like heading format, written in a Markdown document, into Mermaid or PlantUML diagram source.
 
 - Japanese: [README_jp.md](README_jp.md)
 - Heading-format grammar: [docs/headingBasedFormatSyntax.md](docs/headingBasedFormatSyntax.md)
 - Examples: [examples/README.md](examples/README.md)
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
 
 ## Version
 
-`1.1.0`
+`2.0.0`
+
+In version 2.0.0, the heading format is written inside code fences, so a single Markdown file can contain several diagrams. This release also adds the `genogram` diagram type and reverse and bidirectional arrow line types, and improves `--layout tight` for `star`. See [Migrating from 1.1.0](#migrating-from-110) for how to update existing inputs.
 
 ## Requirements
 
@@ -19,34 +22,63 @@ To view the diagrams themselves, display the generated code with a Mermaid or Pl
 
 ## Usage
 
-```sh
-python heading2diagram.py INPUT.md
+Write a code block whose opening fence has the info string `heading2diagram` in a Markdown document, and put the heading format inside it. After `heading2diagram` on the opening fence line, write the diagram types and diagram-wide options (block options).
+
+````markdown
+# Meeting materials
+
+The preparation tasks as a hierarchical flowchart:
+
+```heading2diagram -t hier-flow --direction LR
+# Meeting preparation
+## Finalize agenda
+## Prepare materials
+### Previous minutes
+### Proposal
+## Arrange venue
 ```
 
-Select one or more diagram types with `-t` / `--type`:
+The surrounding text is kept as is.
+````
+
+Convert the document as follows:
 
 ```sh
-python heading2diagram.py INPUT.md -t hier-flow
-python heading2diagram.py INPUT.md -t hier-mind hier-block hier-flow
+python heading2diagram.py INPUT.md
 ```
 
 Write the result to a file with `-o` / `--output`:
 
 ```sh
-python heading2diagram.py INPUT.md -t hier-flow -o output.md
+python heading2diagram.py INPUT.md -o OUTPUT.md
 ```
 
-Show all command-line options:
+Each `heading2diagram` block is replaced with a code block containing the generated diagram source (```` ```mermaid ```` for Mermaid, ```` ```plantuml ```` for PlantUML). Text outside the blocks and the contents of code blocks in other languages are copied unchanged.
 
-```sh
-python heading2diagram.py -h
-```
+- A Markdown file may contain any number of `heading2diagram` blocks.
+- Listing several diagram types after `-t` in one block emits each diagram in turn, separated by blank lines.
+- Fences may use three or more backticks (```` ``` ````) or three or more tildes (`~~~`).
+- A `heading2diagram` block nested inside another code block (for example, one fenced with four backticks) is not converted. This is useful for showing input examples in documentation.
 
-If `-t` is omitted, the program checks the input conditions for supported diagram types and generates the compatible ones. If a type is explicitly requested with `-t` and its input conditions are not met, the program exits with an error.
+## Block options
+
+Block options are written after `heading2diagram` on the opening fence line, in the same form as command-line options. Quote values that contain spaces.
+
+````text
+```heading2diagram -t star --degree 30 --line dotted
+````
+
+Select diagram types with `-t` / `--type`.
+
+- If `-t` is omitted, the program checks the input conditions of the default diagram types (all types except `genogram` and the table variants other than `table`) and generates every compatible type. Types whose conditions are not met are skipped with a warning.
+- If a type is explicitly requested with `-t` and its input conditions are not met, the program exits with an error.
+- Errors in block options (an unknown type ID, a value outside the allowed choices, and so on) also cause the program to exit with an error.
+
+When the program exits with an error, it writes no output file (and nothing to standard output). The command line accepts only the input file and `-o`; run `python heading2diagram.py -h` to check.
 
 ## Heading format
 
-Hierarchy is represented by the number of `#` characters at the beginning of a line. An additional `#` denotes a child element, while headings with the same number of `#` characters are siblings.
+Hierarchy is represented by the number of `#` characters at the beginning of a line. An additional `#` denotes a child element, while headings with the same number of `#` characters are siblings. Put one or more spaces after the `#` characters.
 
 ```text
 # Meeting preparation
@@ -60,11 +92,7 @@ Hierarchy is represented by the number of `#` characters at the beginning of a l
 ### Check equipment
 ```
 
-Example:
-
-```sh
-python heading2diagram.py examples/example1_en.md -t hier-flow
-```
+Blank lines inside a block are ignored. Lines that are neither headings nor blank are ignored with a warning.
 
 ## Diagram types
 
@@ -81,14 +109,16 @@ python heading2diagram.py examples/example1_en.md -t hier-flow
 | Procedure / structural flow | `struct-flow` |
 | Quadrant chart | `quadrant` |
 | Radial (star) diagram: a central element and its surrounding elements | `star` |
+| Family relationships as a genogram | `genogram` |
 
-When an input containing edge labels is requested as `hier-mind`, the program automatically generates `hier-mindlabel`.
+When an input containing edge labels is requested as `hier-mind`, the program automatically generates `hier-mindlabel`. `genogram` is not a default type; request it with `-t genogram`.
 
 ### Star diagram (`star`)
 
-`star` is new in version 1.1.0. Write the central element at the first level and the surrounding elements at the second level. The surrounding elements are placed clockwise around the center, starting directly above it, in the order in which they are written.
+Write the central element at the first level and the surrounding elements at the second level. The surrounding elements are placed clockwise around the center, starting directly above it (adjustable with `--degree`), in the order in which they are written. Third and lower levels must not be used.
 
-```text
+````markdown
+```heading2diagram -t star
 # circle;Meeting preparation:#ffd
 ## Finalize agenda
 ## |Previous minutes|solidArrow;Prepare materials
@@ -96,15 +126,45 @@ When an input containing edge labels is requested as `hier-mind`, the program au
 ## |Venue confirmed|dottedArrow;Schedule
 ## rounded;Check equipment
 ```
+````
 
-```sh
-python heading2diagram.py examples/example8_en.md -t star
-python heading2diagram.py examples/example8_en.md -t star --degree 30 --line dotted
+With `--layout tight`, each block occupies one grid column, and grid rows and columns without blocks are removed to give a compact layout. One empty row or column is kept for line labels on the side where a labeled line runs. In this layout, `--span`, `--radius`, and `--blockWidth` are not used.
+
+### Genogram (`genogram`)
+
+`genogram` is new in version 2.0.0. Write the household of the top generation as a single first-level element, and describe the children's generations by increasing the number of `#` characters. Each element is either one person or a couple joined by `&結婚` (married) or `&離婚` (divorced).
+
+````markdown
+```heading2diagram -t genogram
+# m亡Grandfather&結婚fGrandmother
+## mFather&結婚fMother
+### m本人＊
+### fSister
+## fAunt&離婚m
+### q
 ```
+````
+
+| Notation | Meaning | Rendering |
+|---|---|---|
+| Leading `m` / `f` / `q` (full-width `ｍ` / `ｆ` / `ｑ` also accepted) | Male / female / other or unknown | Rectangle / trapezoid / circle frame |
+| Text after the gender symbol | The person's name (omit it for a blank figure) | Text in the frame |
+| `person&結婚person` (`＆` also accepted) | Married couple | Black dot between the two |
+| `person&離婚person` | Divorced couple | White circle marked `//` between the two |
+| Name beginning with `亡` | Deceased | Black fill with white text |
+| Name ending with full-width `＊` | Emphasized | Yellow fill with a thick border |
+| Name `本人` (ignoring `＊`) | Self (the index person) | Double frame (`fr-rect` for male, `hex` for female, `dbl-circ` for other) |
+
+The markers `&結婚`, `&離婚`, `亡`, `本人`, and `＊` are fixed tokens and are written as is in English documents too.
+
+- Children are connected to the dot between a couple, or to the person if the parent household is a single person.
+- In a couple, the person whose name is written is treated as the family member of that generation (the one connected to the parents as a child). If both names are written, the left one (before `&`) is used.
+- `--layout` changes the spacing between generations and horizontally (`tight`: no empty row between generations; `spacyY` / `spacyXY`: two rows; otherwise one row).
+- Labels (`|label|`), line types, shapes, and colors are not used.
 
 ## Per-element attributes
 
-For hierarchy diagrams, `struct-flow`, and `star`, the basic element syntax is:
+For `hier-mind`, `hier-flow`, `hier-block`, `struct-flow`, and `star`, the basic element syntax is:
 
 ```text
 [|label|][lineType;][shape;]text[:#color]
@@ -122,7 +182,24 @@ This assigns the label `Waiting for response` to the line leading to `Check equi
 
 ### Line types
 
-`solid`, `dotted`, `thick`, `solidArrow`, `dottedArrow`, `thickArrow`
+Reverse and bidirectional arrows were added in version 2.0.0. Japanese names (shown in parentheses) can be used as well.
+
+| Identifier | `hier-mind` | `hier-flow`, `struct-flow` | `hier-block`, `star` |
+|---|---|---|---|
+| `solid` (実線) | ✓ | ✓ | ✓ |
+| `dotted` (点線) | ✓ | ✓ | ✓ |
+| `thick` (太線) | ✓ | ✓ | ✓ |
+| `solidArrow` (実線矢印) | △ | ✓ | ✓ |
+| `dottedArrow` (点線矢印) | △ | ✓ | ✓ |
+| `thickArrow` (太線矢印) | △ | ✓ | ✓ |
+| `solidReverseArrow` (実線逆矢印) | △ | △ | ✓ |
+| `dottedReverseArrow` (点線逆矢印) | △ | △ | ✓ |
+| `thickReverseArrow` (太線逆矢印) | △ | △ | ✓ |
+| `solidBidirectionalArrow` (実線双方向矢印) | △ | △ | ✓ |
+| `dottedBidirectionalArrow` (点線双方向矢印) | △ | △ | ✓ |
+| `thickBidirectionalArrow` (太線双方向矢印) | △ | △ | ✓ |
+
+△ means that a warning is issued and the line is drawn as the same kind of line (solid, dotted, or thick) without arrowheads. A reverse arrow points from the child to the parent; a bidirectional arrow has arrowheads at both ends. In `hier-mind`, per-element line types cannot be used (they are ignored with a warning); only the diagram-wide `--line` is effective.
 
 ### Frame shapes
 
@@ -154,37 +231,69 @@ See [docs/headingBasedFormatSyntax.md](docs/headingBasedFormatSyntax.md) for dia
 
 ## Global options
 
+These are written as block options on the opening fence line.
+
 | Option | Main diagram types | Values |
 |---|---|---|
 | `--direction` | `hier-*` | `TB`, `TD`, `BT`, `LR`, `RL` |
-| `--layout` | `hier-*`, `struct-flow`, `star` | `tight`, `normal`, `spacyX`, `spacyY`, `spacyXY`, `spacyPadding` |
-| `--line` | `hier-*`, `struct-flow`, `star` | `dotted`, `solid`, `thick`, `dottedArrow`, `solidArrow`, `thickArrow` |
+| `--layout` | `hier-*`, `struct-flow`, `star`, `genogram` | `tight`, `normal`, `spacyX`, `spacyY`, `spacyXY`, `spacyPadding` |
+| `--line` | `hier-*`, `struct-flow`, `star` | Any of the twelve line-type identifiers above |
 | `--arrowDirection` | `hier-flow`, `hier-block`, `star` | `default`, `reverse` |
 | `--curve` | `hier-flow` | `default`, `linear`, `bumpX`, `bumpY`, `cardinal`, `catmullRom`, `monotoneX`, `monotoneY`, `natural`, `step` |
 | `--degree` | `star` | Angle of the first surrounding element in degrees (default `0` = directly above, clockwise) |
-| `--span` | `star` | Number of grid columns per block, an integer of 1 or more (default `4`) |
-| `--radius` | `star` | Distance from the center in estimated pixels (default: chosen automatically) |
-| `--blockWidth` | `star` | Block width for the layout calculation in estimated pixels (default: widest block) |
+| `--span` | `star` | Number of grid columns per block, an integer of 1 or more (default `4`); not used with `--layout tight` |
+| `--radius` | `star` | Ratio applied to the automatically chosen distance from the center, a positive number (default: automatic, equivalent to 1) |
+| `--blockWidth` | `star` | Ratio applied to the estimated width of the widest block for the layout calculation, a positive number (default `1`) |
 
-Here `hier-*` is a collective term for `hier-mind`, `hier-mindlabel`, `hier-block`, and `hier-flow`, not an actual type ID. See the grammar document for details.
+Here `hier-*` is a collective term for `hier-mind`, `hier-mindlabel`, `hier-block`, and `hier-flow`, not an actual type ID. When `--radius` is given, only overlaps between blocks are checked (space for line labels is not considered); if blocks overlap, an error is reported. See the grammar document for details.
+
+## Migrating from 1.1.0
+
+In 1.1.0, the input file contained only the heading format, and diagram types and options were given on the command line. In 2.0.0, wrap the content of the input file in a `heading2diagram` block and move the options to the opening fence line:
+
+```sh
+# 1.1.0
+python heading2diagram.py input.md -t hier-flow --direction LR -o output.md
+```
+
+````markdown
+<!-- input.md for 2.0.0 -->
+```heading2diagram -t hier-flow --direction LR
+# Meeting preparation
+## Finalize agenda
+```
+````
+
+```sh
+# 2.0.0
+python heading2diagram.py input.md -o output.md
+```
+
+The following have also changed:
+
+- The `## typeId (options)` heading that preceded each diagram in the output is no longer emitted.
+- `--radius` and `--blockWidth` of `star` are given as ratios instead of estimated pixel values.
+- If the input file contains no `heading2diagram` block, the program issues a warning and copies the input unchanged.
 
 ## Examples
 
-The `examples/` directory contains eight English input files (`example1_en.md` to `example8_en.md`) and sixteen reference outputs (`out*_en_*.md`).
+The `examples/` directory contains ten English input documents (`example1_en.md` to `example10_en.md`) and their converted results (`out1_en.md` to `out10_en.md`). Each input is a Markdown document containing one or more `heading2diagram` blocks.
 
 ```text
 examples/
-├── example1_en.md  # Basic hierarchy
-├── example2_en.md  # Shapes, colors, and edge labels
-├── example3_en.md  # Fishbone / reversed hierarchy
-├── example4_en.md  # Venn diagram
-├── example5_en.md  # Table
-├── example6_en.md  # Quadrant chart
-├── example7_en.md  # Pie chart
-└── example8_en.md  # Star diagram
+├── example1_en.md   # Basic hierarchy (several types from one block)
+├── example2_en.md   # Shapes, colors, and edge labels
+├── example3_en.md   # Fishbone / reversed hierarchy
+├── example4_en.md   # Venn diagram
+├── example5_en.md   # Table
+├── example6_en.md   # Quadrant chart
+├── example7_en.md   # Pie chart
+├── example8_en.md   # Star diagram (including --layout tight)
+├── example9_en.md   # Genogram
+└── example10_en.md  # Reverse and bidirectional arrows
 ```
 
-See [examples/README.md](examples/README.md) for exact reproduction commands.
+See [examples/README.md](examples/README.md) for the inputs and their results.
 
 ## Tests
 
@@ -194,7 +303,44 @@ Run the regression tests with the standard library's `unittest` module:
 python -m unittest discover -s tests -v
 ```
 
-The current release has been checked so that all reference outputs in `examples/` exactly match the output of `heading2diagram.py`.
+The current release has been checked so that all converted results in `examples/` exactly match the output of `heading2diagram.py`, that content outside `heading2diagram` blocks is copied unchanged, and that errors in block options and unmet input conditions cause an error exit.
+
+## Error handling
+
+The program is designed to continue processing as far as possible even when part of the input contains errors.
+
+- Lines that cannot be interpreted as headings are ignored with a warning.
+- If a heading level is skipped, the line is treated as a child of the preceding level, with a warning.
+- A block without a closing fence extends to the end of the file, with a warning.
+- Warnings and errors are written to standard error. Line numbers refer to the whole Markdown file, and diagram-level warnings are prefixed with `N行目のブロック` (the line number of the opening fence). Messages are in Japanese.
+- If `-t` is omitted, only the diagram types whose conditions are not met are skipped.
+- If a diagram type is given with `-t`, a violation of its conditions is an error.
+
+## Repository layout
+
+```text
+heading2diagram/
+├── heading2diagram.py
+├── README.md
+├── README_jp.md
+├── CHANGELOG.md
+├── CITATION.cff
+├── LICENSE
+├── VERSION
+├── MANIFEST.sha256
+├── docs/
+│   ├── 見出し形式文法.md
+│   └── headingBasedFormatSyntax.md
+├── examples/
+│   ├── README.md
+│   ├── README_jp.md
+│   ├── example1.md ... example10.md         # Japanese inputs
+│   ├── example1_en.md ... example10_en.md   # English inputs
+│   ├── out1.md ... out10.md                 # Japanese results
+│   └── out1_en.md ... out10_en.md           # English results
+└── tests/
+    └── test_examples.py
+```
 
 ## License
 

@@ -4,68 +4,83 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
-def buildCases(suffix, outPrefix):
-    """日本語（suffix=''）・英語（suffix='_en'）で共通のテストケースを作る。"""
-    def inputName(number):
-        return f"example{number}{suffix}.md"
-
-    def outputName(number, name):
-        return f"out{number}{outPrefix}_{name}.md"
-
-    return [
-        (inputName(1), outputName(1, "hier-block"), ["-t", "hier-block"]),
-        (inputName(1), outputName(1, "hier-flow"), ["-t", "hier-flow"]),
-        (inputName(1), outputName(1, "hier-mind"), ["-t", "hier-mind"]),
-        (inputName(1), outputName(1, "struct-flow_tight"), ["-t", "struct-flow", "--layout", "tight"]),
-        (inputName(2), outputName(2, "hier-block_LR_tight"), ["-t", "hier-block", "--direction", "LR", "--layout", "tight"]),
-        (inputName(2), outputName(2, "hier-flow_LR"), ["-t", "hier-flow", "--direction", "LR"]),
-        (inputName(2), outputName(2, "hier-mindlabel_LR"), ["-t", "hier-mindlabel", "--direction", "LR"]),
-        (inputName(2), outputName(2, "struct-flow_tight"), ["-t", "struct-flow", "--layout", "tight"]),
-        (inputName(3), outputName(3, "fishBone"), ["-t", "fishBone"]),
-        (inputName(3), outputName(3, "hier-flow_RL_thickArrow_arrowReverse"), ["-t", "hier-flow", "--direction", "RL", "--line", "thickArrow", "--arrowDirection", "reverse"]),
-        (inputName(4), outputName(4, "venn"), ["-t", "venn"]),
-        (inputName(5), outputName(5, "table1c"), ["-t", "table1c"]),
-        (inputName(6), outputName(6, "quadrant"), ["-t", "quadrant"]),
-        (inputName(7), outputName(7, "pie"), ["-t", "pie"]),
-        (inputName(8), outputName(8, "star"), ["-t", "star"]),
-        (inputName(8), outputName(8, "star_degree30_dotted"), ["-t", "star", "--degree", "30", "--line", "dotted"]),
-    ]
+exampleNumbers = range(1, 11)
 
 
-class ExampleOutputTests(unittest.TestCase):
+class ProgramRunner:
     rootDir = Path(__file__).resolve().parents[1]
     programPath = rootDir / "heading2diagram.py"
     examplesDir = rootDir / "examples"
 
-    japaneseCases = buildCases("", "")
-    englishCases = buildCases("_en", "_en")
+    @classmethod
+    def run(cls, inputPath, outputPath=None):
+        command = [sys.executable, str(cls.programPath), str(inputPath)]
+        if outputPath is not None:
+            command += ["-o", str(outputPath)]
+        return subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
 
-    def checkCases(self, cases):
+
+class ExampleOutputTests(unittest.TestCase):
+    """examples/exampleN.md の変換結果が参照出力 outN.md と完全一致することを確認する。"""
+
+    def checkExamples(self, suffix):
         with tempfile.TemporaryDirectory() as tempDir:
             tempPath = Path(tempDir)
-            for inputName, outputName, optionArgs in cases:
+            for number in exampleNumbers:
+                inputName = f"example{number}{suffix}.md"
+                outputName = f"out{number}{suffix}.md"
                 with self.subTest(output=outputName):
                     generatedPath = tempPath / outputName
-                    command = [
-                        sys.executable,
-                        str(self.programPath),
-                        str(self.examplesDir / inputName),
-                        *optionArgs,
-                        "-o",
-                        str(generatedPath),
-                    ]
-                    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+                    result = ProgramRunner.run(ProgramRunner.examplesDir / inputName, generatedPath)
                     self.assertEqual(result.returncode, 0, msg=result.stderr)
-                    expectedText = (self.examplesDir / outputName).read_text(encoding="utf-8")
+                    expectedText = (ProgramRunner.examplesDir / outputName).read_text(encoding="utf-8")
                     actualText = generatedPath.read_text(encoding="utf-8")
                     self.assertEqual(actualText, expectedText)
 
     def testJapaneseReferenceOutputs(self):
-        self.checkCases(self.japaneseCases)
+        self.checkExamples("")
 
     def testEnglishReferenceOutputs(self):
-        self.checkCases(self.englishCases)
+        self.checkExamples("_en")
+
+
+class DocumentHandlingTests(unittest.TestCase):
+    """heading2diagramブロック以外の部分の扱いとエラー終了を確認する。"""
+
+    def runText(self, text):
+        with tempfile.TemporaryDirectory() as tempDir:
+            inputPath = Path(tempDir) / "input.md"
+            inputPath.write_text(text, encoding="utf-8", newline="\n")
+            return ProgramRunner.run(inputPath)
+
+    def testDocumentWithoutBlocksIsCopied(self):
+        text = "# 見出し\n\n本文\n\n```text\n# そのまま\n```\n"
+        result = self.runText(text)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertEqual(result.stdout, text)
+        self.assertIn("warning:", result.stderr)
+
+    def testOnlyBlocksAreReplaced(self):
+        text = ("前の文\n\n"
+                "```heading2diagram -t fishBone\n# 結果\n## 要因\n```\n\n"
+                "````markdown\n```heading2diagram -t fishBone\n# 置き換えない\n```\n````\n")
+        expected = ("前の文\n\n"
+                    "```mermaid\nishikawa-beta\n  結果\n    要因\n```\n\n"
+                    "````markdown\n```heading2diagram -t fishBone\n# 置き換えない\n```\n````\n")
+        result = self.runText(text)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertEqual(result.stdout, expected)
+
+    def testInvalidBlockOptionIsError(self):
+        result = self.runText("```heading2diagram -t star --layout wide\n# 中心\n## 周囲\n```\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("error:", result.stderr)
+
+    def testExplicitTypeConditionIsError(self):
+        result = self.runText("```heading2diagram -t pie\n# 表題\n## 数値なし\n```\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("error:", result.stderr)
 
 
 if __name__ == "__main__":
