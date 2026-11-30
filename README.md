@@ -9,7 +9,9 @@
 
 ## Version
 
-`2.0.0`
+`2.1.0`
+
+In version 2.1.0, `star` always uses a grid layout in which each block occupies one grid column, and the spacing between blocks is adjusted with `--layout spacyX` / `spacyY` / `spacyXY` (`--span`, `--radius`, and `--blockWidth` have been removed). The self (index person) in `genogram` is now drawn with a very thick border while keeping the gender-specific shape. See [Changes from 2.0.0](#changes-from-200) for details.
 
 In version 2.0.0, the heading format is written inside code fences, so a single Markdown file can contain several diagrams. This release also adds the `genogram` diagram type and reverse and bidirectional arrow line types, and improves `--layout tight` for `star`. See [Migrating from 1.1.0](#migrating-from-110) for how to update existing inputs.
 
@@ -128,7 +130,11 @@ Write the central element at the first level and the surrounding elements at the
 ```
 ````
 
-With `--layout tight`, each block occupies one grid column, and grid rows and columns without blocks are removed to give a compact layout. One empty row or column is kept for line labels on the side where a labeled line runs. In this layout, `--span`, `--radius`, and `--blockWidth` are not used.
+Each block occupies one grid column. The surrounding elements are placed on the grid along their angles from the center, and grid rows and columns without blocks are removed. For a labeled line that runs mainly vertically, one empty row is kept on that side for the label; for a labeled line in the same row as the center, one empty column is kept on that side.
+
+- `--layout normal` / `tight`: the compact layout described above (both give the same layout).
+- `--layout spacyX` / `spacyY` / `spacyXY`: one empty column is inserted between adjacent occupied columns (including the center column), and one empty row between adjacent occupied rows, respectively.
+- `--layout spacyPadding`: the same placement as `normal`, with more padding between the frame and the element name.
 
 ### Genogram (`genogram`)
 
@@ -153,7 +159,7 @@ With `--layout tight`, each block occupies one grid column, and grid rows and co
 | `person&離婚person` | Divorced couple | White circle marked `//` between the two |
 | Name beginning with `亡` | Deceased | Black fill with white text |
 | Name ending with full-width `＊` | Emphasized | Yellow fill with a thick border |
-| Name `本人` (ignoring `＊`) | Self (the index person) | Double frame (`fr-rect` for male, `hex` for female, `dbl-circ` for other) |
+| Name `本人` (ignoring `＊`) | Self (the index person) | Very thick border on the gender-specific shape (with `＊`, a yellow fill is added) |
 
 The markers `&結婚`, `&離婚`, `亡`, `本人`, and `＊` are fixed tokens and are written as is in English documents too.
 
@@ -241,11 +247,17 @@ These are written as block options on the opening fence line.
 | `--arrowDirection` | `hier-flow`, `hier-block`, `star` | `default`, `reverse` |
 | `--curve` | `hier-flow` | `default`, `linear`, `bumpX`, `bumpY`, `cardinal`, `catmullRom`, `monotoneX`, `monotoneY`, `natural`, `step` |
 | `--degree` | `star` | Angle of the first surrounding element in degrees (default `0` = directly above, clockwise) |
-| `--span` | `star` | Number of grid columns per block, an integer of 1 or more (default `4`); not used with `--layout tight` |
-| `--radius` | `star` | Ratio applied to the automatically chosen distance from the center, a positive number (default: automatic, equivalent to 1) |
-| `--blockWidth` | `star` | Ratio applied to the estimated width of the widest block for the layout calculation, a positive number (default `1`) |
 
-Here `hier-*` is a collective term for `hier-mind`, `hier-mindlabel`, `hier-block`, and `hier-flow`, not an actual type ID. When `--radius` is given, only overlaps between blocks are checked (space for line labels is not considered); if blocks overlap, an error is reported. See the grammar document for details.
+Here `hier-*` is a collective term for `hier-mind`, `hier-mindlabel`, `hier-block`, and `hier-flow`, not an actual type ID. See the grammar document for details.
+
+## Changes from 2.0.0
+
+Version 2.1.0 changes the following:
+
+- `--span`, `--radius`, and `--blockWidth` of `star` have been removed. Writing them on the opening fence line now causes a block option error, so delete them. Use `--layout spacyX` / `spacyY` / `spacyXY` to adjust the spacing between blocks.
+- `star` always uses a grid layout based on the 2.0.0 `--layout tight`, regardless of `--layout`. An empty row for a line label is kept only when the labeled line runs mainly vertically (the row difference from the center is at least the column difference); when a labeled line is in the same row as the center, an empty column is kept on that side.
+- The self (`本人`) in `genogram` is drawn with a very thick border on the gender-specific shape (rectangle, trapezoid, or circle) instead of a double-frame shape (`fr-rect`, `hex`, or `dbl-circ`).
+- Blocks in warnings and errors are now written as `N行目のheading2diagramブロック`. When errors occur in several blocks or diagram types, all of them are reported before the program exits.
 
 ## Migrating from 1.1.0
 
@@ -272,7 +284,7 @@ python heading2diagram.py input.md -o output.md
 The following have also changed:
 
 - The `## typeId (options)` heading that preceded each diagram in the output is no longer emitted.
-- `--radius` and `--blockWidth` of `star` are given as ratios instead of estimated pixel values.
+- `--span`, `--radius`, and `--blockWidth` of `star` are no longer available (removed in 2.1.0).
 - If the input file contains no `heading2diagram` block, the program issues a warning and copies the input unchanged.
 
 ## Examples
@@ -288,7 +300,7 @@ examples/
 ├── example5_en.md   # Table
 ├── example6_en.md   # Quadrant chart
 ├── example7_en.md   # Pie chart
-├── example8_en.md   # Star diagram (including --layout tight)
+├── example8_en.md   # Star diagram (including --layout spacyXY)
 ├── example9_en.md   # Genogram
 └── example10_en.md  # Reverse and bidirectional arrows
 ```
@@ -303,7 +315,7 @@ Run the regression tests with the standard library's `unittest` module:
 python -m unittest discover -s tests -v
 ```
 
-The current release has been checked so that all converted results in `examples/` exactly match the output of `heading2diagram.py`, that content outside `heading2diagram` blocks is copied unchanged, and that errors in block options and unmet input conditions cause an error exit.
+The current release has been checked so that all converted results in `examples/` exactly match the output of `heading2diagram.py`, that content outside `heading2diagram` blocks is copied unchanged, that errors in block options (including the removed `star` options) and unmet input conditions cause an error exit, and that all errors are reported when there are several.
 
 ## Error handling
 
@@ -312,7 +324,7 @@ The program is designed to continue processing as far as possible even when part
 - Lines that cannot be interpreted as headings are ignored with a warning.
 - If a heading level is skipped, the line is treated as a child of the preceding level, with a warning.
 - A block without a closing fence extends to the end of the file, with a warning.
-- Warnings and errors are written to standard error. Line numbers refer to the whole Markdown file, and diagram-level warnings are prefixed with `N行目のブロック` (the line number of the opening fence). Messages are in Japanese.
+- Warnings and errors are written to standard error. Line numbers refer to the whole Markdown file, and diagram-level warnings and errors are prefixed with `N行目のheading2diagramブロック` (the line number of the opening fence). Messages are in Japanese.
 - If `-t` is omitted, only the diagram types whose conditions are not met are skipped.
 - If a diagram type is given with `-t`, a violation of its conditions is an error.
 

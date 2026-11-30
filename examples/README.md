@@ -115,7 +115,7 @@ Each item can be written in the form `item name:value:#color`.
 
 Input: `example8_en.md` / Result: `out8_en.md`
 
-The first-level element is the center. The second-level elements are placed clockwise around it, starting directly above the center, in the order in which they are written.
+The first-level element is the center. The second-level elements are placed clockwise around it, starting directly above the center, in the order in which they are written. Each block occupies one grid column, and grid rows and columns without blocks are removed. One empty row for the label is kept on the side where a labeled line runs mainly vertically.
 
 ```text
 # circle;Meeting preparation:#ffd
@@ -130,7 +130,7 @@ The first-level element is the center. The second-level elements are placed cloc
 |---|---|
 | `-t star` | Default |
 | `-t star --degree 30 --line dotted` | Rotates the whole layout 30 degrees clockwise and makes dotted lines the default (per-element line types take precedence) |
-| `-t star --layout tight` | Each block occupies one column, and empty rows and columns are removed for a compact layout |
+| `-t star --layout spacyXY` | Inserts one empty column between adjacent occupied columns and one empty row between adjacent occupied rows to widen the spacing between blocks |
 
 ## Example 9 — Genogram
 
@@ -146,7 +146,7 @@ Input: `example9_en.md` / Result: `out9_en.md` (block options `-t genogram`)
 ```
 
 - The grandparents are a married couple (`&結婚`), and the grandfather is deceased (`亡`).
-- The father and mother have two children: the index person (`本人`, emphasized with `＊`) and a sister.
+- The father and mother have two children: the index person (`本人`, emphasized with `＊`) and a sister. The index person keeps the gender-specific shape (a rectangle) with a very thick border, and the emphasis adds a yellow fill.
 - The aunt is divorced (`&離婚`) and has a child of other or unknown gender (`q`) with her former husband (`m` without a name).
 
 The genogram markers are fixed tokens and are written as is in English documents too.

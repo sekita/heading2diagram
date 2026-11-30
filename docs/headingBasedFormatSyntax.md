@@ -146,7 +146,7 @@ A person is written as a leading gender symbol followed by a name (**Table 3**).
 | `person&離婚person` | Divorced couple | A white circle marked `//` between the two, connected by lines |
 | `亡` at the beginning of the name | Deceased | Black fill with white text |
 | Full-width `＊` at the end of the name | Emphasized | Yellow fill with a thick border |
-| Name `本人` (ignoring a trailing `＊` and anything from `\n`) | Self (the index person) | Double frame (`fr-rect` for male, `hex` for female, `dbl-circ` for other or unknown) |
+| Name `本人` (ignoring a trailing `＊` and anything from `\n`) | Self (the index person) | Very thick border on the gender-specific shape (rectangle, trapezoid, or circle); with a trailing `＊`, a yellow fill is added |
 
 Elements of a child generation are connected to the dot between a couple if the parent household is a couple, or to the person if it is a single person. In a couple, the person whose name is written is treated as the family member of that generation (the person connected to the parents); if both names are written, the person before `&` is used. It is therefore advisable to write the blood relative before `&`.
 
@@ -170,13 +170,10 @@ The values available for each option are shown in **Table 4**. For each option, 
 | `-t` (`--type`) | all | Type IDs in Table 1 (one or more) | Specifies the diagram types to generate. If omitted, every type whose input conditions are met is generated, excluding `genogram` and the table variants other than `table`. |
 | `--direction` | hier-* | TB (TD), LR, RL, BT | Specifies the direction in which the hierarchy expands. |
 | `--line` | hier-*, struct-flow, star | solid, dotted, thick, solidArrow, dottedArrow, thickArrow, solidReverseArrow, dottedReverseArrow, thickReverseArrow, solidBidirectionalArrow, dottedBidirectionalArrow, thickBidirectionalArrow | Specifies the default connecting-line type used throughout the diagram. |
-| `--layout` | hier-*, struct-flow, star, genogram | normal, tight, spacyX, spacyY, spacyXY, spacyPadding | Specifies spacing and margins between elements. `spacyPadding` increases the padding between the frame and the element name. For `star`, `tight` makes each block occupy one grid column and removes grid rows and columns without blocks. |
+| `--layout` | hier-*, struct-flow, star, genogram | normal, tight, spacyX, spacyY, spacyXY, spacyPadding | Specifies spacing and margins between elements. `spacyPadding` increases the padding between the frame and the element name. For `star`, each block occupies one grid column and grid rows and columns without blocks are removed (`normal` and `tight` give the same layout); `spacyX`, `spacyY`, and `spacyXY` insert one empty column between adjacent occupied columns (including the center column) and one empty row between adjacent occupied rows, respectively. |
 | `--arrowDirection` | hier-flow, hier-block, star | default, reverse | Specifies the direction of arrows when arrows are used. `reverse` reverses the default direction. |
 | `--curve` | hier-flow | default, linear, bumpX, bumpY, step, cardinal, catmullRom, monotoneX, monotoneY, natural | Specifies the type of curve used for connecting lines. See the Mermaid documentation for details. |
 | `--degree` | star | 0, or any number | Specifies the angle, in degrees, of the first surrounding element. 0 is directly above the center, and angles increase clockwise. The other elements are placed at equal angular intervals. |
-| `--span` | star | 4, or an integer of 1 or more | Specifies the number of grid columns occupied by each block. Larger values allow finer horizontal placement. Not used with `--layout tight`. |
-| `--radius` | star | (automatic), or a positive number | Specifies a ratio applied to the automatically chosen distance from the center to the surrounding elements. If omitted, the distance is chosen automatically so that blocks and line labels do not overlap. If blocks overlap at the specified ratio, an error is reported. Not used with `--layout tight`. |
-| `--blockWidth` | star | (automatic), or a positive number | Specifies the block width used for the layout calculation as a ratio to the estimated width of the widest block. If omitted, 1 is used. Not used with `--layout tight`. |
 
 ## 5. Design Policy for Input Errors
 
@@ -192,8 +189,8 @@ If a hierarchy level is skipped—for example, if `###` appears immediately afte
 
 ### (3) Identification of Problematic Locations
 
-Warnings and errors are written to standard error as single-line text messages containing the line number. Line numbers refer to the whole Markdown document, and diagram-level warnings and errors indicate the line number of the opening fence of the block concerned as `N行目のブロック` ("the block at line N"). Each message uses a short format beginning with `warning:` or `error:`, making sequential review with a screen reader easier. The message text is in Japanese.
+Warnings and errors are written to standard error as single-line text messages containing the line number. Line numbers refer to the whole Markdown document, and diagram-level warnings and errors indicate the line number of the opening fence of the block concerned as `N行目のheading2diagramブロック` ("the heading2diagram block at line N"). Each message uses a short format beginning with `warning:` or `error:`, making sequential review with a screen reader easier. The message text is in Japanese.
 
 If `-t` is not specified in the block options, the required input conditions for each diagram type (**Table 1**) are evaluated individually. If the input does not satisfy the conditions for a particular diagram type, generation of only that type is skipped, while generation continues for other types whose conditions are satisfied.
 
-On the other hand, if a diagram type is explicitly specified using `-t` and the input does not satisfy the conditions required for that type, the unmet conditions are reported as errors and processing terminates. Errors in block options (an unknown type ID, a value outside the allowed choices, and so on) are also reported as errors. If an error occurs in any block, nothing is output for the document.
+On the other hand, if a diagram type is explicitly specified using `-t` and the input does not satisfy the conditions required for that type, the unmet conditions are reported as errors and processing terminates. Errors in block options (an unknown type ID, a value outside the allowed choices, and so on) are also reported as errors. When errors occur in several blocks or diagram types, all of them are reported before the program exits, and nothing is output for the document.

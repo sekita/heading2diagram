@@ -1,5 +1,49 @@
 # Changelog / 変更履歴
 
+## 2.1.0 — 2026-11-30
+
+### 日本語
+
+#### 変更
+
+- `star` の配置を、`--layout` の値によらず、各ブロックが格子の1列を占める格子状の配置に統一した。周囲の要素を中心からの角度に沿って格子上に置き、ブロックの無い行・列を詰める。2.0.0 の `--layout tight` の配置を基にしており、`--layout normal` と `tight` は同じ配置となる。
+- `star` の線ラベル用の空きを見直した。ラベルのある線が主に上下方向に伸びる（中心からの行の差が列の差以上である）場合にのみ、その側のラベルのある行より中心側に空き行を1つ設ける。ラベルのある線が中心と同じ行にある場合は、その側に空き列を1つ設ける。
+- `star` の `--layout spacyX` / `spacyY` / `spacyXY` で、ブロックのある列どうし（中心を含む）の間に空き列を、行どうしの間に空き行を、それぞれ1つずつ挿入するようにした。`spacyPadding` は配置を `normal` と同じとし、枠と要素名との間の余白を広げる。
+- `genogram` の「本人」を、二重枠の図形（サブ・六角・重円）ではなく、性別ごとの図形（四角・台形・円形）のまま極太枠（`stroke-width:9px`）で表すようにした。`＊` を付けた場合は黄色の塗りつぶしも加える。故人（`亡`）の表現は本人の表現より優先する。
+- 警告・エラーのブロックの表記を `N行目のブロック` から `N行目のheading2diagramブロック` に変更し、メッセージの文言を整理した。
+- エラーが複数のブロックや図種で生じた場合は、最初のエラーで終了せず、すべてのエラーを出力してから終了するようにした（従来どおり、出力ファイルは作成しない）。
+- 要素ごとの属性（`|ラベル|`、線種名、形状名）は、記述順が前後しても解釈するようにした。推奨する書式は従来どおり `[|ラベル|][線種;][形状;]テキスト[:#色]` である。
+
+#### 削除
+
+- `star` のブロックオプション `--span`、`--radius`、`--blockWidth` を廃止した。これらを記述するとブロックオプションのエラーとなるため、開始フェンス行から削除すること。ブロック間の間隔は `--layout spacyX` / `spacyY` / `spacyXY` で調整する。
+
+#### 例・テスト
+
+- 例8の3番目のブロックを `--layout tight` から `--layout spacyXY` に変更し、例8・例9・例10の変換結果（日本語・英語）を更新した。
+- `tests/test_examples.py` に、廃止したオプションのエラー終了と、複数のエラーの出力を確認するテストを追加した。
+
+### English
+
+#### Changed
+
+- `star` now always uses a grid layout in which each block occupies one grid column, regardless of `--layout`. The surrounding elements are placed on the grid along their angles from the center, and grid rows and columns without blocks are removed. The layout is based on the 2.0.0 `--layout tight`, and `--layout normal` and `tight` give the same layout.
+- The space for line labels in `star` has been revised. An empty row is inserted on the center side of the labeled rows only when a labeled line runs mainly vertically (the row difference from the center is at least the column difference). When a labeled line is in the same row as the center, an empty column is kept on that side.
+- With `--layout spacyX` / `spacyY` / `spacyXY`, `star` inserts one empty column between adjacent occupied columns (including the center column) and one empty row between adjacent occupied rows, respectively. `spacyPadding` keeps the same placement as `normal` and increases the padding between the frame and the element name.
+- The self (`本人`) in `genogram` is now drawn with a very thick border (`stroke-width:9px`) on the gender-specific shape (rectangle, trapezoid, or circle) instead of a double-frame shape (`fr-rect`, `hex`, or `dbl-circ`). With `＊`, a yellow fill is added. The deceased (`亡`) style takes precedence over the self style.
+- Blocks in warnings and errors are now written as `N行目のheading2diagramブロック` instead of `N行目のブロック`, and the message wording has been revised.
+- When errors occur in several blocks or diagram types, all of them are reported before the program exits, instead of stopping at the first error (as before, no output file is created).
+- Element attributes (`|label|`, line type, and shape) are now recognized even if they are written in a different order. The recommended syntax remains `[|label|][lineType;][shape;]text[:#color]`.
+
+#### Removed
+
+- The `star` block options `--span`, `--radius`, and `--blockWidth` have been removed. They now cause a block option error, so delete them from the opening fence line. Use `--layout spacyX` / `spacyY` / `spacyXY` to adjust the spacing between blocks.
+
+#### Examples and tests
+
+- The third block of Example 8 now uses `--layout spacyXY` instead of `--layout tight`, and the converted results of Examples 8, 9, and 10 (Japanese and English) have been updated.
+- `tests/test_examples.py` adds tests for the error exit on removed options and for reporting several errors.
+
 ## 2.0.0 — 2026-11-29
 
 ### 日本語

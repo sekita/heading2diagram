@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""heading2diagram: 見出し形式Markdownからダイアグラム定義を生成するCLIプログラム。
-
-Markdown文書中の ```heading2diagram コードフェンスに記述した見出し形式の階層データを、
-開始フェンス行のブロックオプションに従って PlantUML（mindmap / salt）および
-Mermaid（flowchart / block / ishikawa / pie / venn / quadrantChart）の図定義に置き換える。
+# -*- coding: utf-8 -*-
+"""heading2diagram: 見出し形式Markdownからダイアグラム定義を生成するCLI。
 
 使い方:
     python heading2diagram.py INPUT.md [-o OUTPUT.md]
 
-標準ライブラリのみを使用する（Python 3.10以上）。
+入力Markdown中の ```heading2diagram ブロックを、開始フェンス行のブロックオプションに従って
+PlantUML（mindmap / salt）または Mermaid（flowchart / block / ishikawa / pie / venn / quadrant）
+の図定義コードフェンスに置き換えたMarkdownを出力する。標準ライブラリのみを使用する。
 """
 
 import argparse
@@ -22,28 +21,25 @@ import unicodedata
 # 定数
 # ---------------------------------------------------------------------------
 
-TYPE_IDS = [
-    'hier-mind', 'hier-mindlabel', 'hier-block', 'hier-flow', 'fishBone', 'pie', 'venn',
-    'table', 'tablec', 'table1', 'table1c', 'table2', 'table2c', 'table3', 'table3c',
-    'struct-flow', 'quadrant', 'star', 'genogram',
-]
-DEFAULT_TYPES = [
-    'hier-mind', 'hier-mindlabel', 'hier-block', 'hier-flow', 'fishBone', 'pie', 'venn',
-    'table', 'struct-flow', 'quadrant', 'star',
-]
 TABLE_TYPES = ['table', 'tablec', 'table1', 'table1c', 'table2', 'table2c', 'table3', 'table3c']
-PLANTUML_TYPES = {'hier-mind', 'hier-mindlabel'} | set(TABLE_TYPES)
+
+TYPE_IDS = (['hier-mind', 'hier-mindlabel', 'hier-block', 'hier-flow', 'fishBone', 'pie', 'venn']
+            + TABLE_TYPES + ['struct-flow', 'quadrant', 'star', 'genogram'])
+
+DEFAULT_TYPES = ['hier-mind', 'hier-block', 'hier-flow', 'fishBone', 'pie', 'venn', 'table',
+                 'struct-flow', 'quadrant', 'star']
+
+PLANTUML_TYPES = set(['hier-mind', 'hier-mindlabel'] + TABLE_TYPES)
 
 DIRECTIONS = ['TB', 'TD', 'BT', 'LR', 'RL']
 LAYOUTS = ['tight', 'normal', 'spacyX', 'spacyY', 'spacyXY', 'spacyPadding']
-LINE_STYLES = [
-    'dotted', 'solid', 'thick', 'dottedArrow', 'solidArrow', 'thickArrow',
-    'solidReverseArrow', 'dottedReverseArrow', 'thickReverseArrow',
-    'solidBidirectionalArrow', 'dottedBidirectionalArrow', 'thickBidirectionalArrow',
-]
+LINE_STYLES = ['solid', 'dotted', 'thick',
+               'solidArrow', 'dottedArrow', 'thickArrow',
+               'solidReverseArrow', 'dottedReverseArrow', 'thickReverseArrow',
+               'solidBidirectionalArrow', 'dottedBidirectionalArrow', 'thickBidirectionalArrow']
 ARROW_DIRECTIONS = ['default', 'reverse']
-CURVES = ['default', 'linear', 'bumpX', 'bumpY', 'cardinal', 'catmullRom', 'monotoneX',
-          'monotoneY', 'natural', 'step']
+CURVES = ['default', 'linear', 'bumpX', 'bumpY', 'cardinal', 'catmullRom',
+          'monotoneX', 'monotoneY', 'natural', 'step']
 
 LINE_NAME_MAP = {
     '実線': 'solid', '点線': 'dotted', '太線': 'thick',
@@ -53,106 +49,68 @@ LINE_NAME_MAP = {
     '実線双方向矢印': 'solidBidirectionalArrow', '点線双方向矢印': 'dottedBidirectionalArrow',
     '太線双方向矢印': 'thickBidirectionalArrow',
 }
-for _lineStyle in LINE_STYLES:
-    LINE_NAME_MAP[_lineStyle] = _lineStyle
+for _style in LINE_STYLES:
+    LINE_NAME_MAP[_style] = _style
 
-# (日本語名, 英語名, Mermaid書式の前半, 後半)
-SHAPE_TABLE = [
-    ('四角', 'rect', '["', '"]'),
-    ('角丸', 'rounded', '("', '")'),
-    ('スタ', 'stadium', '(["', '"])'),
-    ('サブ', 'fr-rect', '[["', '"]]'),
-    ('円柱', 'cyl', '[("', '")]'),
-    ('円形', 'circle', '(("', '"))'),
-    ('非対', 'odd', '>"', '"]'),
-    ('ひし', 'diam', '{"', '"}'),
-    ('六角', 'hex', '{{"', '"}}'),
-    ('四右', 'lean-r', '[/"', '"/]'),
-    ('四左', 'lean-l', '[\\"', '"\\]'),
-    ('台形', 'trap-b', '[/"', '"\\]'),
-    ('逆台', 'trap-t', '[\\"', '"/]'),
-    ('重円', 'dbl-circ', '((("', '")))'),
-    ('無枠', 'borderless', '["', '"]'),
-]
-SHAPE_NAME_MAP = {}
-SHAPE_FORMAT = {}
-for _jaName, _enName, _pre, _post in SHAPE_TABLE:
-    SHAPE_NAME_MAP[_jaName] = _enName
-    SHAPE_NAME_MAP[_enName] = _enName
-    SHAPE_FORMAT[_enName] = (_pre, _post)
+SHAPE_NAME_MAP = {
+    '四角': 'rect', '角丸': 'rounded', 'スタ': 'stadium', 'サブ': 'fr-rect', '円柱': 'cyl',
+    '円形': 'circle', '非対': 'odd', 'ひし': 'diam', '六角': 'hex', '四右': 'lean-r',
+    '四左': 'lean-l', '台形': 'trap-b', '逆台': 'trap-t', '重円': 'dbl-circ', '無枠': 'borderless',
+}
+for _shape in list(SHAPE_NAME_MAP.values()):
+    SHAPE_NAME_MAP[_shape] = _shape
 
-FLOW_SYMBOLS = {
+# 形状ごとのMermaid書式（テキストの前後に置く文字列）
+SHAPE_BRACKETS = {
+    'rect': ('["', '"]'),
+    'rounded': ('("', '")'),
+    'stadium': ('(["', '"])'),
+    'fr-rect': ('[["', '"]]'),
+    'cyl': ('[("', '")]'),
+    'circle': ('(("', '"))'),
+    'odd': ('>"', '"]'),
+    'diam': ('{"', '"}'),
+    'hex': ('{{"', '"}}'),
+    'lean-r': ('[/"', '"/]'),
+    'lean-l': ('[\\"', '"\\]'),
+    'trap-b': ('[/"', '"\\]'),
+    'trap-t': ('[\\"', '"/]'),
+    'dbl-circ': ('((("', '")))'),
+    'borderless': ('["', '"]'),
+}
+
+FLOW_OPS = {
     'solid': '---', 'dotted': '-.-', 'thick': '===',
     'solidArrow': '-->', 'dottedArrow': '-.->', 'thickArrow': '==>',
 }
-BLOCK_SYMBOLS = {
+
+BLOCK_OPS = {
     'solid': '---', 'dotted': '-.-', 'thick': '===',
     'solidArrow': '--->', 'dottedArrow': '-.->', 'thickArrow': '===>',
     'solidReverseArrow': '<---', 'dottedReverseArrow': '<-.-', 'thickReverseArrow': '<===',
     'solidBidirectionalArrow': '<--->', 'dottedBidirectionalArrow': '<-.->',
     'thickBidirectionalArrow': '<===>',
 }
-BLOCK_REVERSED_SYMBOLS = dict(BLOCK_SYMBOLS)
-BLOCK_REVERSED_SYMBOLS.update({
-    'solidArrow': '<---', 'dottedArrow': '<-.-', 'thickArrow': '<===',
-    'solidReverseArrow': '--->', 'dottedReverseArrow': '-.->', 'thickReverseArrow': '===>',
-})
-REVERSE_OR_BIDIRECTIONAL = {
-    'solidReverseArrow': 'solid', 'solidBidirectionalArrow': 'solid',
-    'dottedReverseArrow': 'dotted', 'dottedBidirectionalArrow': 'dotted',
-    'thickReverseArrow': 'thick', 'thickBidirectionalArrow': 'thick',
+
+ARROW_FLIP = {
+    'solidArrow': 'solidReverseArrow', 'dottedArrow': 'dottedReverseArrow',
+    'thickArrow': 'thickReverseArrow',
+    'solidReverseArrow': 'solidArrow', 'dottedReverseArrow': 'dottedArrow',
+    'thickReverseArrow': 'thickArrow',
 }
-ARROW_STRIP = dict(REVERSE_OR_BIDIRECTIONAL)
-ARROW_STRIP.update({'solidArrow': 'solid', 'dottedArrow': 'dotted', 'thickArrow': 'thick'})
-FLOW_REVERSE_DIRECTION = {'TB': 'BT', 'TD': 'BT', 'BT': 'TB', 'LR': 'RL', 'RL': 'LR'}
 
-BLOCK_SPACY_FRONTMATTER = ['---', 'config:', '  block:', '    padding: 30', '---']
+GRID_SCALE_X = 1.2
+GRID_SCALE_Y = 1.7
+GRID_MAX_SCALE = 1000
 
-# star（10.9.1）
-WIDE_CHAR_WIDTH = 16
-NARROW_CHAR_WIDTH = 9
-BLOCK_PADDING_X = 30
-BLOCK_HEIGHT = 40
-LABEL_PADDING_X = 8
-LABEL_HEIGHT = 24
-ANGLE_WEIGHT = 2.0
-SIZE_PENALTY = 0.5
-SEARCH_RANGE = 1.5
-STAR_LAYOUT_VALUES = {  # minLineLength, labelMargin, minBlockGap, cellGap
-    'normal': (30, 16, 16, 8),
-    'spacyX': (60, 32, 32, 8),
-    'spacyY': (60, 32, 32, 8),
-    'spacyXY': (60, 32, 32, 8),
-    'spacyPadding': (30, 16, 16, 30),
-}
-TIGHT_SCALE_X = 1.2
-TIGHT_SCALE_Y = 1.7
-TIGHT_MAX_SCALE = 1000
+FULL_SPACE = '　'
 
-# genogram（10.11）
-GENDER_MAP = {'m': 'm', 'ｍ': 'm', 'f': 'f', 'ｆ': 'f', 'q': 'q', 'ｑ': 'q'}
-GENDER_SHAPE = {'m': 'rect', 'f': 'trap-b', 'q': 'circle'}
-GENDER_SELF_SHAPE = {'m': 'fr-rect', 'f': 'hex', 'q': 'dbl-circ'}
-GENOGRAM_SEPARATOR_RE = re.compile(r'[&＆](結婚|離婚)')
-
-FULL_WIDTH_SPACE = '　'
-
-HEADING_RE = re.compile(r'^(#+)(?:[ \t]+(.*))?$')
-HEADING_TYPO_RE = re.compile(r'^#+\S')
-COLOR_RE = re.compile(r'^(.*):(#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{3}))$', re.S)
-COLOR_TYPO_RE = re.compile(r':#\S*$')
-MODIFIER_RE = re.compile(r'^([^ \t;]*);')
-NUMBER_RE = re.compile(r'[0-9]+(\.[0-9]+)?')
-OPEN_FENCE_RE = re.compile(r'^(`{3,}|~{3,})(.*)$')
+BLOCK_FRONTMATTER = ['---', 'config:', '  block:', '    padding: 30', '---']
 
 
 # ---------------------------------------------------------------------------
-# 例外・警告
+# 例外・報告
 # ---------------------------------------------------------------------------
-
-class FatalError(Exception):
-    """エラー終了（終了コード1）となる事象。"""
-
 
 class BlockOptionError(Exception):
     """ブロックオプションの解析エラー。"""
@@ -162,308 +120,209 @@ class ConditionError(Exception):
     """図種の入力条件違反。"""
 
 
-class Reporter:
-    """警告を stderr へ出力する（同じ内容の警告は1回のみ）。"""
-
-    def __init__(self):
-        self.seenMessages = set()
-
-    def warn(self, message):
-        if message in self.seenMessages:
-            return
-        self.seenMessages.add(message)
-        sys.stderr.write('warning: ' + message + '\n')
+class BlockError(Exception):
+    """ブロック単位のエラー（エラー終了とする）。"""
 
 
-def printError(message):
-    sys.stderr.write('error: ' + message + '\n')
-
-
-# ---------------------------------------------------------------------------
-# データ構造
-# ---------------------------------------------------------------------------
-
-class Heading:
-    """解析済みの見出し行。"""
-
-    def __init__(self, lineNo, level, label, lineStyle, shape, text, color):
-        self.lineNo = lineNo
-        self.level = level
-        self.label = label
-        self.lineStyle = lineStyle
-        self.shape = shape
-        self.text = text
-        self.color = color
-
-    @property
-    def isEmpty(self):
-        return self.text == ''
-
-
-class Node:
-    """木の節。"""
-
-    def __init__(self, heading, level):
-        self.lineNo = heading.lineNo
-        self.label = heading.label
-        self.lineStyle = heading.lineStyle
-        self.shape = heading.shape
-        self.text = heading.text
-        self.color = heading.color
-        self.level = level
-        self.children = []
-        self.parent = None
-        self.nodeId = ''
-
-
-class Block:
-    """heading2diagramブロック。"""
-
-    def __init__(self, startLineNo, optionString, bodyLines, closed):
-        self.startLineNo = startLineNo
-        self.optionString = optionString
-        self.bodyLines = bodyLines  # [(行番号, 行文字列), ...]
-        self.closed = closed
-
-
-# ---------------------------------------------------------------------------
-# ブロックオプションの解析（3章）
-# ---------------------------------------------------------------------------
-
-class RaisingArgumentParser(argparse.ArgumentParser):
+class BlockArgumentParser(argparse.ArgumentParser):
     """error() で終了せず例外を送出する ArgumentParser。"""
 
     def error(self, message):
         raise BlockOptionError(message)
 
-    def exit(self, status=0, message=None):
-        raise BlockOptionError(message or 'ブロックオプションの解析に失敗した')
+
+class BlockContext:
+    """1つのheading2diagramブロックの処理状態（警告の重複除去を含む）。"""
+
+    def __init__(self, startLine, explicit):
+        self.startLine = startLine
+        self.explicit = explicit
+        self.seenWarnings = set()
+
+    def warn(self, message):
+        text = 'warning: ' + message
+        if text in self.seenWarnings:
+            return
+        self.seenWarnings.add(text)
+        print(text, file=sys.stderr)
+
+    def blockPrefix(self):
+        return f'{self.startLine}行目のheading2diagramブロック'
 
 
-def degreeValue(value):
-    try:
-        number = float(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"--degree の値 '{value}' は数値でない")
-    if not math.isfinite(number):
-        raise argparse.ArgumentTypeError(f"--degree の値 '{value}' は数値でない")
-    return number
+def printError(message):
+    print('error: ' + message, file=sys.stderr)
 
 
-def spanValue(value):
-    try:
-        number = int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"--span の値 '{value}' は1以上の整数でない")
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"--span の値 '{value}' は1以上の整数でない")
-    return number
-
-
-def makePositiveRatio(optionName):
-    def positiveRatio(value):
-        try:
-            number = float(value)
-        except ValueError:
-            raise argparse.ArgumentTypeError(f"{optionName} の値 '{value}' は正の数でない")
-        if not math.isfinite(number) or number <= 0:
-            raise argparse.ArgumentTypeError(f"{optionName} の値 '{value}' は正の数でない")
-        return number
-    return positiveRatio
-
-
-def makeBlockOptionParser():
-    parser = RaisingArgumentParser(prog='heading2diagram', add_help=False)
-    parser.add_argument('-t', '--type', dest='types', action='extend', nargs='+', default=None)
-    parser.add_argument('--direction', default='TB')
-    parser.add_argument('--layout', default='normal')
-    parser.add_argument('--line', default='solid')
-    parser.add_argument('--arrowDirection', default='default')
-    parser.add_argument('--curve', default='default')
-    parser.add_argument('--degree', type=degreeValue, default=0.0)
-    parser.add_argument('--span', type=spanValue, default=4)
-    parser.add_argument('--radius', type=makePositiveRatio('--radius'), default=None)
-    parser.add_argument('--blockWidth', type=makePositiveRatio('--blockWidth'), default=None)
-    return parser
-
-
-def parseBlockOptions(optionString):
-    try:
-        tokens = shlex.split(optionString, posix=True)
-    except ValueError as exc:
-        raise BlockOptionError(f'引用符の対応が誤っている（{exc}）')
-    options = makeBlockOptionParser().parse_args(tokens)
-    choiceChecks = [
-        ('--direction', options.direction, DIRECTIONS),
-        ('--layout', options.layout, LAYOUTS),
-        ('--line', options.line, LINE_STYLES),
-        ('--arrowDirection', options.arrowDirection, ARROW_DIRECTIONS),
-        ('--curve', options.curve, CURVES),
-    ]
-    for optionName, value, choices in choiceChecks:
-        if value not in choices:
-            raise BlockOptionError(
-                f"{optionName} の値 '{value}' は選択肢外である（選択肢: {', '.join(choices)}）")
-    if options.types is not None:
-        uniqueTypes = []
-        for typeId in options.types:
-            if typeId not in TYPE_IDS:
-                raise BlockOptionError(f"未知の図種ID '{typeId}' が指定された")
-            if typeId not in uniqueTypes:
-                uniqueTypes.append(typeId)
-        options.types = uniqueTypes
-    return options
+def printWarning(message):
+    print('warning: ' + message, file=sys.stderr)
 
 
 # ---------------------------------------------------------------------------
-# Markdown のコードフェンス認識（4.0）
+# 共通ユーティリティ
 # ---------------------------------------------------------------------------
 
-def splitLines(text):
-    if text == '':
-        return []
-    lines = text.split('\n')
-    if text.endswith('\n'):
-        lines.pop()
+def quoteText(text):
+    return text.replace('"', '#quot;')
+
+
+def spaceToken(count):
+    return 'space' if count == 1 else f'space:{count}'
+
+
+def renderRow(cells):
+    """セルのリスト（ノード定義文字列または None）を block の1行に変換する。"""
+    parts = []
+    run = 0
+    for cell in cells:
+        if cell is None:
+            run += 1
+        else:
+            if run:
+                parts.append(spaceToken(run))
+                run = 0
+            parts.append(cell)
+    if run:
+        parts.append(spaceToken(run))
+    return ' '.join(parts)
+
+
+def renderGrid(cellMap, rowCount, colCount):
+    """(row, col)（1始まり）→ノード定義 の辞書からグリッド行を生成する。"""
+    lines = []
+    for row in range(1, rowCount + 1):
+        cells = [cellMap.get((row, col)) for col in range(1, colCount + 1)]
+        lines.append(renderRow(cells))
     return lines
 
 
-def scanDocument(lines, reporter):
-    """行の列を、そのまま出力する行（str）と Block の列に分ける。"""
-    items = []
+def shapeDef(nodeId, text, shape):
+    prefix, suffix = SHAPE_BRACKETS[shape or 'rect']
+    return f'{nodeId}{prefix}{quoteText(text)}{suffix}'
+
+
+def baseLineStyle(style):
+    for base in ('solid', 'dotted', 'thick'):
+        if style.startswith(base):
+            return base
+    return style
+
+
+def isArrowStyle(style):
+    return 'Arrow' in style
+
+
+def isReverseOrBidirectional(style):
+    return 'Reverse' in style or 'Bidirectional' in style
+
+
+def flowEdge(left, right, style, label):
+    op = FLOW_OPS[style]
+    if label is not None:
+        return f'{left} {op} |"{quoteText(label)}"|{right}'
+    return f'{left} {op} {right}'
+
+
+def blockEdge(left, right, style, label, reverseArrow=False):
+    if reverseArrow:
+        style = ARROW_FLIP.get(style, style)
+    op = BLOCK_OPS[style]
+    if label is not None:
+        return f'{left} -- "{quoteText(label)}" {op} {right}'
+    return f'{left} {op} {right}'
+
+
+def displayWidth(text):
+    width = 0
+    for ch in text:
+        width += 2 if unicodedata.east_asian_width(ch) in ('W', 'F') else 1
+    return width
+
+
+def roundHalfAway(value):
+    if value == 0:
+        return 0
+    result = math.floor(abs(value) + 0.5)
+    return int(result) if value > 0 else -int(result)
+
+
+# ---------------------------------------------------------------------------
+# 木構造
+# ---------------------------------------------------------------------------
+
+class Entry:
+    """見出し行の解析結果。"""
+
+    def __init__(self, lineNo, level):
+        self.lineNo = lineNo
+        self.level = level
+        self.label = None
+        self.lineStyle = None
+        self.shape = None
+        self.text = ''
+        self.color = None
+
+
+class Node:
+    """木の節。"""
+
+    def __init__(self, entry, level):
+        self.lineNo = entry.lineNo
+        self.label = entry.label
+        self.lineStyle = entry.lineStyle
+        self.shape = entry.shape
+        self.text = entry.text
+        self.color = entry.color
+        self.level = level
+        self.children = []
+        self.nodeId = ''
+
+
+def iterDfs(roots):
+    stack = list(reversed(roots))
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.children))
+
+
+def iterBfsEdges(roots):
+    queue = list(roots)
     index = 0
-    lineCount = len(lines)
-    while index < lineCount:
-        line = lines[index]
-        match = OPEN_FENCE_RE.match(line)
-        if not match:
-            items.append(line)
-            index += 1
-            continue
-        fence, info = match.group(1), match.group(2)
-        if fence[0] == '`' and '`' in info:
-            items.append(line)
-            index += 1
-            continue
-        closeRe = re.compile('^' + re.escape(fence[0]) + '{' + str(len(fence)) + r',}[ \t]*$')
-        endIndex = index + 1
-        while endIndex < lineCount and not closeRe.match(lines[endIndex]):
-            endIndex += 1
-        closed = endIndex < lineCount
-        if not closed:
-            reporter.warn(f'{index + 1}行目: コードブロックの終了フェンス行が無いため、ファイル末尾までを本文とする')
-        infoStripped = info.strip(' \t')
-        isTarget = (infoStripped == 'heading2diagram'
-                    or re.match(r'heading2diagram[ \t]', infoStripped) is not None)
-        if isTarget:
-            bodyLines = [(k + 1, lines[k]) for k in range(index + 1, endIndex)]
-            items.append(Block(index + 1, infoStripped[len('heading2diagram'):], bodyLines, closed))
-        else:
-            stop = endIndex + 1 if closed else endIndex
-            items.extend(lines[index:stop])
-        index = endIndex + 1 if closed else lineCount
-    return items
+    while index < len(queue):
+        parent = queue[index]
+        index += 1
+        for child in parent.children:
+            yield parent, child
+            queue.append(child)
 
 
-# ---------------------------------------------------------------------------
-# 見出し行の解析（4.1）
-# ---------------------------------------------------------------------------
-
-def parseContent(content, lineNo, reporter):
-    """見出し行の内容を (label, lineStyle, shape, text, color) に分解する。"""
-    label = None
-    rest = content
-    if rest.startswith('|'):
-        closeIndex = rest.find('|', 1)
-        if closeIndex < 0:
-            reporter.warn(f'{lineNo}行目: ラベルを閉じる「|」が無いため、先頭の「|」を含めてテキストとして扱う')
-        else:
-            labelText = rest[1:closeIndex].strip(' \t')
-            rest = rest[closeIndex + 1:]
-            if labelText == '':
-                reporter.warn(f'{lineNo}行目: ラベルが空（||）のため、ラベル無しとして扱う')
-            else:
-                label = labelText
-    rest = rest.strip(' \t')
-    color = None
-    colorMatch = COLOR_RE.match(rest)
-    if colorMatch:
-        rest = colorMatch.group(1)
-        color = colorMatch.group(2)
-    elif COLOR_TYPO_RE.search(rest):
-        reporter.warn(f'{lineNo}行目: 「:#」の後が16進3桁・6桁の色ではない（色の書き間違いの可能性）。テキストの一部として扱う')
-    rest = rest.lstrip(' \t')
-    lineStyle = None
-    shape = None
-    for _ in range(2):
-        modifierMatch = MODIFIER_RE.match(rest)
-        if not modifierMatch:
-            break
-        name = modifierMatch.group(1)
-        if name in LINE_NAME_MAP:
-            if lineStyle is not None:
-                reporter.warn(f'{lineNo}行目: 線種名が2回続いているため、2つ目の「{name};」をテキストの一部として扱う')
-                break
-            lineStyle = LINE_NAME_MAP[name]
-        elif name in SHAPE_NAME_MAP:
-            if shape is not None:
-                reporter.warn(f'{lineNo}行目: 形状名が2回続いているため、2つ目の「{name};」をテキストの一部として扱う')
-                break
-            shape = SHAPE_NAME_MAP[name]
-        else:
-            reporter.warn(f'{lineNo}行目: 「{name};」は既知の線種名・形状名ではない（書き間違いの可能性）。テキストの一部として扱う')
-            break
-        rest = rest[modifierMatch.end():].lstrip(' \t')
-    text = rest.strip(' \t')
-    return label, lineStyle, shape, text, color
-
-
-def parseHeadings(block, reporter, warnEmpty):
-    headings = []
-    for lineNo, line in block.bodyLines:
-        if line.strip(' \t') == '':
-            continue
-        match = HEADING_RE.match(line)
-        if match:
-            level = len(match.group(1))
-            content = match.group(2) or ''
-            label, lineStyle, shape, text, color = parseContent(content, lineNo, reporter)
-            heading = Heading(lineNo, level, label, lineStyle, shape, text, color)
-            if heading.isEmpty and warnEmpty:
-                reporter.warn(f'{lineNo}行目: テキストが空の見出し行である（table系以外の図種では無視し、table系では空セルとして扱う）')
-            headings.append(heading)
-        elif HEADING_TYPO_RE.match(line):
-            reporter.warn(f'{lineNo}行目: 「#」の直後に空白が無い（見出し行の書き間違いの可能性）。この行を無視する')
-        else:
-            reporter.warn(f'{lineNo}行目: 見出し行でも空行でもないため無視する')
-    return headings
-
-
-# ---------------------------------------------------------------------------
-# 木の構築（4.2）
-# ---------------------------------------------------------------------------
-
-def buildForest(headings, includeEmpty, reporter):
+def buildTree(entries, includeEmpty, ctx):
     roots = []
     stack = []
-    previousLevel = 0
-    for heading in headings:
-        if heading.isEmpty and not includeEmpty:
+    prevLevel = 0
+    for entry in entries:
+        if not includeEmpty and entry.text == '':
             continue
-        level = heading.level
-        if level > previousLevel + 1:
-            reporter.warn(f'{heading.lineNo}行目: 見出しのレベルが飛んでいるため、直前の見出し行の節の子（先頭行ならルート）として扱う')
-            level = previousLevel + 1
-        node = Node(heading, level)
-        del stack[level - 1:]
+        level = entry.level
+        if level > prevLevel + 1:
+            newLevel = prevLevel + 1
+            if prevLevel == 0:
+                ctx.warn(f'{entry.lineNo}行目: ブロック先頭の見出し行のレベルが{level}である'
+                         f'（レベル飛び）。ルート（レベル1）として扱う')
+            else:
+                ctx.warn(f'{entry.lineNo}行目: レベル飛び（レベル{prevLevel}の次にレベル{level}）。'
+                         f'直前の見出し行の子（レベル{newLevel}）として扱う')
+            level = newLevel
+        node = Node(entry, level)
         if level == 1:
             roots.append(node)
         else:
-            parent = stack[level - 2]
-            parent.children.append(node)
-            node.parent = parent
+            stack[level - 2].children.append(node)
+        del stack[level - 1:]
         stack.append(node)
-        previousLevel = level
+        prevLevel = level
+    assignNodeIds(roots)
     return roots
 
 
@@ -476,69 +335,170 @@ def assignNodeIds(roots):
         assign(root, f'N{index}')
 
 
-def iterDepthFirst(roots):
-    for root in roots:
-        stack = [root]
-        while stack:
-            node = stack.pop()
-            yield node
-            stack.extend(reversed(node.children))
-
-
-def iterBreadthFirst(roots):
-    queue = list(roots)
-    position = 0
-    while position < len(queue):
-        node = queue[position]
-        position += 1
-        yield node
-        queue.extend(node.children)
-
-
 def maxLevel(roots):
-    return max((node.level for node in iterDepthFirst(roots)), default=0)
-
-
-def requireSingleRoot(roots):
-    if len(roots) != 1:
-        raise ConditionError(f'ルートがちょうど1個でない（ルートが{len(roots)}個ある）')
-    return roots[0]
+    return max((node.level for node in iterDfs(roots)), default=0)
 
 
 # ---------------------------------------------------------------------------
-# 共通の出力補助
+# 見出し行の解析（4.1）
 # ---------------------------------------------------------------------------
 
-def mermaidQuote(text):
-    return text.replace('"', '#quot;')
+COLOR_PATTERN = re.compile(r':#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$')
+COLOR_TYPO_PATTERN = re.compile(r':#\S*$')
+NAME_PATTERN = re.compile(r'([^ \t;]*);')
 
 
-def mermaidNodeDef(nodeId, text, shape):
-    prefix, suffix = SHAPE_FORMAT[shape or 'rect']
-    return nodeId + prefix + mermaidQuote(text) + suffix
+def scanHeadingLines(bodyLines, ctx):
+    """本文の各行を見出し行（lineNo, level, content）に分類する。"""
+    raws = []
+    for lineNo, text in bodyLines:
+        if text.strip() == '':
+            continue
+        match = re.match(r'#+', text)
+        if match:
+            level = len(match.group(0))
+            rest = text[match.end():]
+            if rest == '':
+                raws.append((lineNo, level, ''))
+                continue
+            if rest[0] in ' \t':
+                raws.append((lineNo, level, rest.strip(' \t')))
+                continue
+            ctx.warn(f'{lineNo}行目: 「#」の直後に空白が無い（見出し行の書き間違いの可能性）。'
+                     f'この行を無視する')
+            continue
+        ctx.warn(f'{lineNo}行目: 見出し行でも空行でもない行を無視する')
+    return raws
 
 
-def nodeDefinition(node):
-    return mermaidNodeDef(node.nodeId, node.text, node.shape)
+def parseContent(content, genogramMode, lineNo, warnings):
+    """見出し行の内容を解析し、(label, lineStyle, shape, text, color) を返す。"""
+    label = None
+    lineStyle = None
+    shape = None
+    color = None
+    rest = content
+    colorMatch = COLOR_PATTERN.search(rest)
+    if colorMatch:
+        color = '#' + colorMatch.group(1)
+        rest = rest[:colorMatch.start()]
+    elif COLOR_TYPO_PATTERN.search(rest):
+        warnings.append(f'{lineNo}行目: 「:#」の後が16進3桁または6桁でない（色の書き間違いの可能性）。'
+                        f'テキストの一部として扱う')
+
+    labelTaken = False
+    lineTaken = False
+    shapeTaken = False
+    gotAny = False
+    while True:
+        if rest.startswith('|'):
+            if genogramMode and gotAny:
+                break
+            if labelTaken:
+                warnings.append(f'{lineNo}行目: ラベルが2回以上指定されている。'
+                                f'2個目以降をテキストの一部として扱う')
+                break
+            closeIndex = rest.find('|', 1)
+            if closeIndex < 0:
+                warnings.append(f'{lineNo}行目: ラベルの閉じ「|」が無い。「|」以降をテキストの一部として扱う')
+                break
+            labelText = rest[1:closeIndex].strip()
+            if labelText == '':
+                warnings.append(f'{lineNo}行目: ラベルが空である。ラベル無しとして扱う')
+            else:
+                label = labelText
+            labelTaken = True
+            gotAny = True
+            rest = rest[closeIndex + 1:].lstrip(' \t')
+            continue
+        nameMatch = NAME_PATTERN.match(rest)
+        if nameMatch:
+            name = nameMatch.group(1)
+            if name in LINE_NAME_MAP:
+                if lineTaken:
+                    warnings.append(f'{lineNo}行目: 線種名が2回以上指定されている（{name}）。'
+                                    f'2回目以降をテキストの一部として扱う')
+                    break
+                lineStyle = LINE_NAME_MAP[name]
+                lineTaken = True
+            elif name in SHAPE_NAME_MAP:
+                if shapeTaken:
+                    warnings.append(f'{lineNo}行目: 形状名が2回以上指定されている（{name}）。'
+                                    f'2回目以降をテキストの一部として扱う')
+                    break
+                shape = SHAPE_NAME_MAP[name]
+                shapeTaken = True
+            else:
+                warnings.append(f'{lineNo}行目: 未知の線種名・形状名「{name};」（書き間違いの可能性）。'
+                                f'テキストの一部として扱う')
+                break
+            gotAny = True
+            rest = rest[nameMatch.end():].lstrip(' \t')
+            continue
+        break
+    return label, lineStyle, shape, rest.strip(), color
 
 
-def flowEdge(left, right, lineStyle, label):
-    symbol = FLOW_SYMBOLS[lineStyle]
-    if label:
-        return f'{left} {symbol} |"{mermaidQuote(label)}"|{right}'
-    return f'{left} {symbol} {right}'
+def parseEntries(raws, genogramMode):
+    entries = []
+    warnings = []
+    for lineNo, level, content in raws:
+        entry = Entry(lineNo, level)
+        if content != '':
+            (entry.label, entry.lineStyle, entry.shape,
+             entry.text, entry.color) = parseContent(content, genogramMode, lineNo, warnings)
+        entries.append(entry)
+    return entries, warnings
 
 
-def blockEdge(left, right, lineStyle, label, reverse):
-    symbol = (BLOCK_REVERSED_SYMBOLS if reverse else BLOCK_SYMBOLS)[lineStyle]
-    if label:
-        return f'{left} -- "{mermaidQuote(label)}" {symbol} {right}'
-    return f'{left} {symbol} {right}'
+# ---------------------------------------------------------------------------
+# ブロックオプション（3章）
+# ---------------------------------------------------------------------------
+
+def finiteFloat(value):
+    try:
+        number = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'数値でない値: {value!r}')
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError(f'有限の数値でない値: {value!r}')
+    return number
 
 
-def colorStyleLines(nodes):
+def createBlockParser():
+    parser = BlockArgumentParser(prog='heading2diagram', add_help=False)
+    parser.add_argument('-t', '--type', dest='types', nargs='+', action='extend', choices=TYPE_IDS)
+    parser.add_argument('--direction', choices=DIRECTIONS, default='TB')
+    parser.add_argument('--layout', choices=LAYOUTS, default='normal')
+    parser.add_argument('--line', choices=LINE_STYLES, default='solid')
+    parser.add_argument('--arrowDirection', choices=ARROW_DIRECTIONS, default='default')
+    parser.add_argument('--curve', choices=CURVES, default='default')
+    parser.add_argument('--degree', type=finiteFloat, default=0.0)
+    return parser
+
+
+def parseBlockOptions(optionText):
+    try:
+        tokens = shlex.split(optionText, posix=True)
+    except ValueError as exc:
+        raise BlockOptionError(f'引用符の対応の誤り（{exc}）')
+    opts = createBlockParser().parse_args(tokens)
+    if opts.types:
+        uniqueTypes = []
+        for typeId in opts.types:
+            if typeId not in uniqueTypes:
+                uniqueTypes.append(typeId)
+        opts.types = uniqueTypes
+    return opts
+
+
+# ---------------------------------------------------------------------------
+# Mermaid の共通 style（6章冒頭）
+# ---------------------------------------------------------------------------
+
+def commonStyleLines(roots):
     lines = []
-    for node in nodes:
+    for node in iterDfs(roots):
         borderless = node.shape == 'borderless'
         if node.color and borderless:
             lines.append(f'style {node.nodeId} fill:{node.color},stroke:none')
@@ -549,128 +509,93 @@ def colorStyleLines(nodes):
     return lines
 
 
-def spaceToken(count):
-    if count <= 0:
-        return None
-    return 'space' if count == 1 else f'space:{count}'
+def appendSection(lines, section):
+    if section:
+        lines.append('')
+        lines.extend(section)
 
 
-def renderGridRow(items, width):
-    """items: [(開始列(0始まり), 列数, 文字列), ...] を1行の block グリッド行にする。"""
-    parts = []
-    current = 0
-    for column, span, text in sorted(items, key=lambda item: item[0]):
-        token = spaceToken(column - current)
-        if token:
-            parts.append(token)
-        parts.append(text)
-        current = column + span
-    token = spaceToken(width - current)
-    if token:
-        parts.append(token)
-    return ' '.join(parts)
-
-
-def tightLevelCoordinates(roots, depth):
-    """10.1 の tight 時のレベル座標 t(L) と T を返す。"""
-    labeledLevels = set()
-    for node in iterDepthFirst(roots):
-        if node.level >= 2 and node.label:
-            labeledLevels.add(node.level)
-    coords = {1: 1}
-    for level in range(1, depth):
-        gap = 1 if (level + 1) in labeledLevels else 0
-        coords[level + 1] = coords[level] + 1 + gap
-    return coords, coords[depth]
-
-
-class TypeContext:
-    """図種の生成に必要な情報。"""
-
-    def __init__(self, forest, tableForest, options, reporter, fenceLineNo):
-        self.forest = forest
-        self.tableForest = tableForest
-        self.options = options
-        self.reporter = reporter
-        self.fenceLineNo = fenceLineNo
-
-    def blockLabel(self):
-        return f'{self.fenceLineNo}行目のブロック'
-
-    def resolveLineStyle(self, node, warnTypeId=None):
-        """節の線種（無ければ --line）。warnTypeId 指定時は逆矢印・双方向矢印を外す。"""
-        lineStyle = node.lineStyle if (node is not None and node.lineStyle) else self.options.line
-        if warnTypeId and lineStyle in REVERSE_OR_BIDIRECTIONAL:
-            self.reporter.warn(
-                f'{self.blockLabel()}: 図種 {warnTypeId} では逆矢印・双方向矢印を表現できないため、矢印を外した線種として扱う')
-            lineStyle = REVERSE_OR_BIDIRECTIONAL[lineStyle]
-        return lineStyle
+def requireSingleRoot(roots, typeId):
+    if len(roots) != 1:
+        raise ConditionError(f'ルートがちょうど1個であること（ルートが{len(roots)}個ある）')
 
 
 # ---------------------------------------------------------------------------
 # hier-mind / hier-mindlabel（6.1, 6.2）
 # ---------------------------------------------------------------------------
 
-def generateMindmap(ctx, typeId, withLabel):
-    root = requireSingleRoot(ctx.forest)
-    options = ctx.options
-    reporter = ctx.reporter
-    direction = options.direction
+def generateMindmap(roots, opts, ctx, typeId):
+    requireSingleRoot(roots, typeId)
+    allNodes = list(iterDfs(roots))
+    hasLabel = any(node.label for node in allNodes)
+    if typeId == 'hier-mind' and hasLabel:
+        if ctx.explicit:
+            ctx.warn(f'{ctx.blockPrefix()}: hier-mind の入力にラベルが含まれるため、'
+                     f'hier-mindlabel として生成する')
+        typeId = 'hier-mindlabel'
+
+    direction = opts.direction
     if direction == 'BT':
-        reporter.warn(f'{ctx.blockLabel()}: 図種 {typeId} では --direction BT はサポートされていないため、TB として扱う')
+        ctx.warn(f'{ctx.blockPrefix()}: {typeId}: PlantUML mindmapでは方向 BT はサポートされていない。'
+                 f'TB として扱う')
         direction = 'TB'
     directionLine = {
         'TB': 'top to bottom direction', 'TD': 'top to bottom direction',
         'LR': 'left to right direction', 'RL': 'right to left direction',
     }[direction]
-    lineStyle = options.line
-    if lineStyle in ARROW_STRIP:
-        reporter.warn(f'{ctx.blockLabel()}: 図種 {typeId} では矢印を表現できないため、--line {lineStyle} を {ARROW_STRIP[lineStyle]} として扱う')
-        lineStyle = ARROW_STRIP[lineStyle]
-    nodes = list(iterDepthFirst([root]))
-    if any(node.shape not in (None, 'borderless', 'rounded') for node in nodes):
-        reporter.warn(f'{ctx.blockLabel()}: 図種 {typeId}: PlantUML mindmapでは枠の形状を表現できない（「無枠」「角丸」以外の形状指定を無視する）')
-    if any(node.lineStyle for node in nodes):
-        reporter.warn(f'{ctx.blockLabel()}: 図種 {typeId}: PlantUML mindmapでは節ごとの線種を変更できない（線種名指定を無視する）')
-    if withLabel and root.label:
-        reporter.warn(f'{root.lineNo}行目: 図種 {typeId} ではルートのラベルを表現できないため無視する')
 
-    if options.layout == 'tight':
+    lineStyle = opts.line
+    if isArrowStyle(lineStyle):
+        ctx.warn(f'{ctx.blockPrefix()}: {typeId}: PlantUML mindmapでは矢印を表現できない。'
+                 f'--line {lineStyle} を {baseLineStyle(lineStyle)} として扱う')
+        lineStyle = baseLineStyle(lineStyle)
+
+    if any(node.shape not in (None, 'rounded', 'borderless') for node in allNodes):
+        ctx.warn(f'{ctx.blockPrefix()}: {typeId}: PlantUML mindmapでは枠の形状を表現できない。'
+                 f'形状の指定（無枠・角丸を除く）を無視する')
+    if any(node.lineStyle for node in allNodes):
+        ctx.warn(f'{ctx.blockPrefix()}: {typeId}: PlantUML mindmapでは節ごとの線種を変更できない。'
+                 f'線種名の指定を無視する')
+    if roots[0].label:
+        ctx.warn(f'{roots[0].lineNo}行目: {typeId}: ルートのラベルを無視する')
+
+    if opts.layout == 'tight':
         padding, margin = 3, 2
-    elif options.layout == 'normal':
+    elif opts.layout == 'normal':
         padding, margin = 3, 5
     else:
         padding, margin = 5, 10
 
     lines = ['@startmindmap', '<style>', 'mindmapDiagram {', '  node {', '    RoundCorner 0',
              f'    Padding {padding}', f'    Margin {margin}', '  }']
-    for node in nodes:
-        if node.shape == 'rounded' or node.color:
+    for node in allNodes:
+        rounded = node.shape == 'rounded'
+        if rounded or node.color:
             lines.append(f'  .{node.nodeId}Node {{')
-            if node.shape == 'rounded':
+            if rounded:
                 lines.append('    RoundCorner 8')
             if node.color:
                 lines.append(f'    BackgroundColor {node.color}')
             lines.append('  }')
     if lineStyle == 'dotted':
-        lines += ['  arrow {', '    LineStyle 2-2', '  }']
+        lines.extend(['  arrow {', '    LineStyle 2-2', '  }'])
     elif lineStyle == 'thick':
-        lines += ['  arrow {', '    LineThickness 4', '  }']
-    lines += ['}', '</style>', directionLine]
+        lines.extend(['  arrow {', '    LineThickness 4', '  }'])
+    lines.extend(['}', '</style>', directionLine])
 
-    vertical = direction in ('TB', 'TD')
-    if vertical:
-        altLabel = ':' if lineStyle == 'dotted' else '|'
-    else:
+    if direction in ('LR', 'RL'):
         altLabel = '…' if lineStyle == 'dotted' else '-'
+    else:
+        altLabel = ':' if lineStyle == 'dotted' else '|'
+
+    def nodeLine(node, depth):
+        stars = '*' * depth + ('_' if node.shape == 'borderless' else '')
+        suffix = f' <<{node.nodeId}Node>>' if (node.shape == 'rounded' or node.color) else ''
+        return f'{stars} {node.text}{suffix}'
 
     def emit(node, depth):
-        stars = '*' * depth + ('_' if node.shape == 'borderless' else '')
-        line = f'{stars} {node.text}'
-        if node.shape == 'rounded' or node.color:
-            line += f' <<{node.nodeId}Node>>'
-        lines.append(line)
-        labeledGroup = withLabel and any(child.label for child in node.children)
+        lines.append(nodeLine(node, depth))
+        labeledGroup = any(child.label for child in node.children)
         for child in node.children:
             if labeledGroup:
                 lines.append('*' * (depth + 1) + '_ ' + (child.label or altLabel))
@@ -678,7 +603,7 @@ def generateMindmap(ctx, typeId, withLabel):
             else:
                 emit(child, depth + 1)
 
-    emit(root, 1)
+    emit(roots[0], 1)
     lines.append('@endmindmap')
     return lines
 
@@ -687,78 +612,103 @@ def generateMindmap(ctx, typeId, withLabel):
 # hier-flow（6.3）
 # ---------------------------------------------------------------------------
 
-def generateHierFlow(ctx):
-    root = requireSingleRoot(ctx.forest)
-    options = ctx.options
-    direction = options.direction
+def warnReverseOrBidirectional(roots, opts, ctx, typeId):
+    used = isReverseOrBidirectional(opts.line) or any(
+        node.lineStyle and isReverseOrBidirectional(node.lineStyle) for node in iterDfs(roots))
+    if used:
+        ctx.warn(f'{ctx.blockPrefix()}: {typeId}: この図種では逆矢印・双方向矢印を表現できない。'
+                 f'矢印を外した線種として扱う')
+
+
+def effectiveLine(node, opts, stripReverse):
+    style = node.lineStyle or opts.line
+    if stripReverse and isReverseOrBidirectional(style):
+        style = baseLineStyle(style)
+    return style
+
+
+def generateHierFlow(roots, opts, ctx, typeId):
+    requireSingleRoot(roots, typeId)
+    warnReverseOrBidirectional(roots, opts, ctx, typeId)
+
+    direction = opts.direction
     vertical = direction in ('TB', 'TD', 'BT')
-    reverse = options.arrowDirection == 'reverse'
     padding, nodeSpacing, rankSpacing = 8, 30, 30
-    layout = options.layout
-    if layout == 'tight':
+    if opts.layout == 'tight':
         nodeSpacing, rankSpacing = 15, 15
-    elif layout == 'spacyXY':
+    elif opts.layout == 'spacyXY':
         nodeSpacing, rankSpacing = 50, 50
-    elif layout == 'spacyX':
+    elif opts.layout == 'spacyX':
         if vertical:
             nodeSpacing = 50
         else:
             rankSpacing = 50
-    elif layout == 'spacyY':
+    elif opts.layout == 'spacyY':
         if vertical:
             rankSpacing = 50
         else:
             nodeSpacing = 50
-    elif layout == 'spacyPadding':
+    elif opts.layout == 'spacyPadding':
         padding = 16
+
+    reverse = opts.arrowDirection == 'reverse'
+    outDirection = direction
+    if reverse:
+        outDirection = {'TB': 'BT', 'TD': 'BT', 'BT': 'TB', 'LR': 'RL', 'RL': 'LR'}[direction]
+
     lines = ['---', 'config:', '  flowchart:', f'    padding: {padding}',
              f'    nodeSpacing: {nodeSpacing}', f'    rankSpacing: {rankSpacing}',
              '    diagramPadding: 5', '---']
-    if options.curve != 'default':
-        lines.append('%%{init:{"flowchart":{"curve":"' + options.curve + '"}}}%%')
-    lines.append('flowchart ' + (FLOW_REVERSE_DIRECTION[direction] if reverse else direction))
+    if opts.curve != 'default':
+        lines.append(f'%%{{init:{{"flowchart":{{"curve":"{opts.curve}"}}}}}}%%')
+    lines.append(f'flowchart {outDirection}')
 
     defined = set()
 
-    def reference(node):
+    def ref(node):
         if node.nodeId in defined:
             return node.nodeId
         defined.add(node.nodeId)
-        return nodeDefinition(node)
+        return shapeDef(node.nodeId, node.text, node.shape)
 
-    edgeCount = 0
-    for parent in iterBreadthFirst([root]):
-        for child in parent.children:
-            lineStyle = ctx.resolveLineStyle(child, 'hier-flow')
-            if reverse:
-                left = reference(child)
-                right = reference(parent)
-            else:
-                left = reference(parent)
-                right = reference(child)
-            lines.append(flowEdge(left, right, lineStyle, child.label))
-            edgeCount += 1
-    if edgeCount == 0:
-        ctx.resolveLineStyle(None, 'hier-flow')
-        lines.append(nodeDefinition(root))
-    styles = colorStyleLines(iterDepthFirst([root]))
-    if styles:
-        lines.append('')
-        lines += styles
+    root = roots[0]
+    edges = list(iterBfsEdges(roots))
+    if not edges:
+        lines.append(ref(root))
+    for parent, child in edges:
+        style = effectiveLine(child, opts, True)
+        if reverse:
+            left = ref(child)
+            right = ref(parent)
+        else:
+            left = ref(parent)
+            right = ref(child)
+        lines.append(flowEdge(left, right, style, child.label))
+    appendSection(lines, commonStyleLines(roots))
     return lines
+
+
+# ---------------------------------------------------------------------------
+# tight 時のレベル座標（10.1）
+# ---------------------------------------------------------------------------
+
+def tightLevelCoords(roots, depth):
+    labeledLevels = set(node.level for node in iterDfs(roots) if node.label and node.level >= 2)
+    coords = {1: 1}
+    for level in range(1, depth):
+        gap = 1 if (level + 1) in labeledLevels else 0
+        coords[level + 1] = coords[level] + 1 + gap
+    return coords, coords[depth]
 
 
 # ---------------------------------------------------------------------------
 # hier-block（6.4, 10.2〜10.4）
 # ---------------------------------------------------------------------------
 
-def generateHierBlock(ctx):
-    root = requireSingleRoot(ctx.forest)
-    options = ctx.options
-    layout = options.layout
-    direction = 'TB' if options.direction == 'TD' else options.direction
-    reverse = options.arrowDirection == 'reverse'
-    depth = maxLevel([root])
+def generateHierBlock(roots, opts, ctx, typeId):
+    requireSingleRoot(roots, typeId)
+    root = roots[0]
+    depth = maxLevel(roots)
 
     positions = {}
     leafCounter = [0]
@@ -775,80 +725,85 @@ def generateHierBlock(ctx):
 
     assignPosition(root)
     leafCount = leafCounter[0]
-    tightCoords, tightTotal = tightLevelCoordinates([root], depth)
+
+    layout = opts.layout
     spacyX = layout in ('spacyX', 'spacyXY')
     spacyY = layout in ('spacyY', 'spacyXY')
+    tight = layout == 'tight'
+    tightCoords, tightTotal = tightLevelCoords(roots, depth)
+    direction = 'TB' if opts.direction == 'TD' else opts.direction
 
     if direction in ('TB', 'BT'):
-        width = 2 * leafCount - 1 if spacyX else leafCount
-        if layout == 'tight':
-            rowOfLevel = {level: tightCoords[level] for level in range(1, depth + 1)}
+        width = (2 * leafCount - 1) if spacyX else leafCount
+        if tight:
             rowCount = tightTotal
         elif spacyY:
-            rowOfLevel = {level: 3 * level - 2 for level in range(1, depth + 1)}
             rowCount = 3 * depth - 2
         else:
-            rowOfLevel = {level: 2 * level - 1 for level in range(1, depth + 1)}
             rowCount = 2 * depth - 1
-        if direction == 'BT':
-            rowOfLevel = {level: rowCount + 1 - row for level, row in rowOfLevel.items()}
 
         def cellOf(node):
-            position = positions[node.nodeId]
-            column = 2 * position - 1 if spacyX else position
-            return rowOfLevel[node.level], column
+            pos = positions[node.nodeId]
+            col = 2 * pos - 1 if spacyX else pos
+            level = node.level
+            if tight:
+                row = tightCoords[level]
+            elif spacyY:
+                row = 3 * level - 2
+            else:
+                row = 2 * level - 1
+            if direction == 'BT':
+                row = rowCount + 1 - row
+            return row, col
     else:
-        if layout == 'tight':
-            columnOfLevel = {level: tightCoords[level] for level in range(1, depth + 1)}
+        if tight:
             width = tightTotal
         elif spacyX:
-            columnOfLevel = {level: 3 * level - 2 for level in range(1, depth + 1)}
             width = 3 * depth - 2
         else:
-            columnOfLevel = {level: 2 * level - 1 for level in range(1, depth + 1)}
             width = 2 * depth - 1
-        if direction == 'RL':
-            columnOfLevel = {level: width + 1 - column for level, column in columnOfLevel.items()}
-        rowCount = 2 * leafCount - 1 if spacyY else leafCount
+        rowCount = (2 * leafCount - 1) if spacyY else leafCount
 
         def cellOf(node):
-            position = positions[node.nodeId]
-            row = 2 * position - 1 if spacyY else position
-            return row, columnOfLevel[node.level]
+            pos = positions[node.nodeId]
+            row = 2 * pos - 1 if spacyY else pos
+            level = node.level
+            if tight:
+                col = tightCoords[level]
+            elif spacyX:
+                col = 3 * level - 2
+            else:
+                col = 2 * level - 1
+            if direction == 'RL':
+                col = width + 1 - col
+            return row, col
 
-    rows = [[] for _ in range(rowCount)]
-    for node in iterDepthFirst([root]):
-        row, column = cellOf(node)
-        rows[row - 1].append((column - 1, 1, nodeDefinition(node)))
+    cellMap = {}
+    for node in iterDfs(roots):
+        cellMap[cellOf(node)] = shapeDef(node.nodeId, node.text, node.shape)
 
     lines = []
     if layout == 'spacyPadding':
-        lines += BLOCK_SPACY_FRONTMATTER
-    lines += ['block', f'columns {width}']
-    lines += [renderGridRow(items, width) for items in rows]
-    edges = []
-    for parent in iterBreadthFirst([root]):
-        for child in parent.children:
-            edges.append(blockEdge(parent.nodeId, child.nodeId, ctx.resolveLineStyle(child),
-                                   child.label, reverse))
-    if edges:
-        lines.append('')
-        lines += edges
-    styles = colorStyleLines(iterDepthFirst([root]))
-    if styles:
-        lines.append('')
-        lines += styles
+        lines.extend(BLOCK_FRONTMATTER)
+    lines.extend(['block', f'columns {width}'])
+    lines.extend(renderGrid(cellMap, rowCount, width))
+    reverse = opts.arrowDirection == 'reverse'
+    edgeLines = [blockEdge(parent.nodeId, child.nodeId, effectiveLine(child, opts, False),
+                           child.label, reverse)
+                 for parent, child in iterBfsEdges(roots)]
+    appendSection(lines, edgeLines)
+    appendSection(lines, commonStyleLines(roots))
     return lines
 
 
 # ---------------------------------------------------------------------------
-# fishBone（7章）
+# fishBone（7）
 # ---------------------------------------------------------------------------
 
-def generateFishBone(ctx):
-    root = requireSingleRoot(ctx.forest)
+def generateFishBone(roots, opts, ctx, typeId):
+    requireSingleRoot(roots, typeId)
     lines = ['ishikawa-beta']
-    for node in iterDepthFirst([root]):
+    for node in iterDfs(roots):
         lines.append('  ' * node.level + node.text)
     return lines
 
@@ -857,27 +812,40 @@ def generateFishBone(ctx):
 # pie（8.1）
 # ---------------------------------------------------------------------------
 
-def generatePie(ctx):
-    root = requireSingleRoot(ctx.forest)
-    slices = root.children
-    if not slices:
-        raise ConditionError('レベル2の節が1個も無い')
-    if maxLevel([root]) >= 3:
-        raise ConditionError('レベル3以上の節が存在する')
-    parsedSlices = []
-    for node in slices:
-        text = node.text
-        colonIndex = text.rfind(':')
-        name = text[:colonIndex].strip(' \t') if colonIndex >= 0 else ''
-        value = text[colonIndex + 1:].strip(' \t') if colonIndex >= 0 else ''
-        if colonIndex < 0 or not NUMBER_RE.fullmatch(value) or name == '':
-            raise ConditionError(f'{node.lineNo}行目のレベル2の節「{text}」が「名称:数値」形式でない')
-        parsedSlices.append((name, value, node.color))
-    if len(parsedSlices) >= 13:
-        ctx.reporter.warn(f'{ctx.blockLabel()}: 図種 pie のスライスが13個以上ある（色は12個目まで割り当て、13個目以降の色指定は無視する）')
+NUMBER_PATTERN = re.compile(r'[0-9]+(\.[0-9]+)?')
+
+
+def splitNameNumber(text):
+    """最後の ':' で分割し、右側が数値なら (名称, 数値) を、そうでなければ None を返す。"""
+    if ':' not in text:
+        return None
+    name, number = text.rsplit(':', 1)
+    name = name.strip()
+    number = number.strip()
+    if not NUMBER_PATTERN.fullmatch(number):
+        return None
+    return name, number
+
+
+def generatePie(roots, opts, ctx, typeId):
+    requireSingleRoot(roots, typeId)
+    root = roots[0]
+    if not root.children:
+        raise ConditionError('レベル2の節が1個以上あること')
+    slices = []
+    for child in root.children:
+        if child.children:
+            raise ConditionError(f'レベル3以上が存在しないこと（{child.children[0].lineNo}行目）')
+        parsed = splitNameNumber(child.text)
+        if parsed is None or parsed[0] == '':
+            raise ConditionError(f'全レベル2節が「名称:数値」形式であること（{child.lineNo}行目）')
+        slices.append((parsed[0], parsed[1], child.color))
+    if len(slices) >= 13:
+        ctx.warn(f'{ctx.blockPrefix()}: pie: スライスが{len(slices)}個ある。'
+                 f'色は12個目まで割り当て、13個目以降の色指定は無視する')
     themeItems = []
-    for index, (name, value, color) in enumerate(parsedSlices[:12], 1):
-        if color:
+    for index, (name, number, color) in enumerate(slices, 1):
+        if color and index <= 12:
             themeItems.append(f'"pie{index}":"{color}"')
     themeItems.append('"pieOpacity":1')
     lines = ['%%{init: {"theme":"base","themeVariables":{']
@@ -885,9 +853,9 @@ def generatePie(ctx):
         lines.append('  ' + item + (',' if index < len(themeItems) - 1 else ''))
     lines.append('}}}%%')
     lines.append('pie showData')
-    lines.append('title ' + root.text)
-    for name, value, color in parsedSlices:
-        lines.append(f'"{mermaidQuote(name)}" : {value}')
+    lines.append(f'title {root.text}')
+    for name, number, color in slices:
+        lines.append(f'"{quoteText(name)}" : {number}')
     return lines
 
 
@@ -895,63 +863,57 @@ def generatePie(ctx):
 # venn（8.2）
 # ---------------------------------------------------------------------------
 
-def generateVenn(ctx):
-    roots = ctx.forest
-    nodes = list(iterDepthFirst(roots))
-    if maxLevel(roots) > 3:
-        raise ConditionError('レベル4以上の節が存在する（レベルは3以下）')
-    level1Count = sum(1 for node in nodes if node.level == 1)
-    level2Count = sum(1 for node in nodes if node.level == 2)
-    level3Count = sum(1 for node in nodes if node.level == 3)
-    if not 1 <= level1Count <= 3:
-        raise ConditionError(f'レベル1の節が{level1Count}個ある（1個以上3個以下）')
-    if level2Count > 3:
-        raise ConditionError(f'レベル2の節が{level2Count}個ある（高々3個）')
-    if level3Count > 1:
-        raise ConditionError(f'レベル3の節が{level3Count}個ある（高々1個）')
-    level2Sets = [(1, 2), (1, 3), (2, 3)]
-    bodyLines = []
-    styleLines = []
-    seenSets = 0
-    seenLevel2 = 0
+VENN_LEVEL2_SETS = [(1, 2), (1, 3), (2, 3)]
+
+
+def generateVenn(roots, opts, ctx, typeId):
+    nodes = list(iterDfs(roots))
+    counts = {1: 0, 2: 0, 3: 0}
+    body = []
+    styles = []
     for node in nodes:
-        text = node.text
-        colonIndex = text.rfind(':')
-        number = None
-        name = text
-        if colonIndex >= 0:
-            candidate = text[colonIndex + 1:].strip(' \t')
-            if NUMBER_RE.fullmatch(candidate):
-                number = candidate
-                name = text[:colonIndex]
-        name = name.strip(' \t')
-        if name == '':
-            raise ConditionError(f'{node.lineNo}行目の節の名称が空である')
-        if node.level == 1:
-            seenSets += 1
-            region = f'N{seenSets}'
-            line = f'  set {region}["{mermaidQuote(name)}"]'
+        if node.level > 3:
+            raise ConditionError(f'レベルは3以下であること（{node.lineNo}行目）')
+        parsed = splitNameNumber(node.text)
+        if parsed is None:
+            name, number = node.text.strip(), None
         else:
-            if node.level == 2:
-                required = level2Sets[seenLevel2]
-                seenLevel2 += 1
-            else:
-                required = (1, 2, 3)
-            if max(required) > seenSets:
-                needed = '・'.join(f'N{k}' for k in required)
-                raise ConditionError(
-                    f'{node.lineNo}行目の節に対応する集合（{needed}）がその節より前にすべて出現していない')
-            region = ','.join(f'N{k}' for k in required)
-            line = f'  union {region}["{mermaidQuote(name)}"]'
+            name, number = parsed
+        if name == '':
+            raise ConditionError(f'全節の名称が空でないこと（{node.lineNo}行目）')
+        counts[node.level] += 1
+        index = counts[node.level]
+        if node.level == 1:
+            if index > 3:
+                raise ConditionError(f'レベル1は高々3個であること（{node.lineNo}行目）')
+            region = f'N{index}'
+            line = f'  set {region}["{quoteText(name)}"]'
+        elif node.level == 2:
+            if index > 3:
+                raise ConditionError(f'レベル2は高々3個であること（{node.lineNo}行目）')
+            sets = VENN_LEVEL2_SETS[index - 1]
+            if counts[1] < max(sets):
+                raise ConditionError(f'対応集合の出現: {index}番目のレベル2には集合 N{sets[0]}・N{sets[1]} '
+                                     f'がその前に出現していること（{node.lineNo}行目）')
+            region = f'N{sets[0]},N{sets[1]}'
+            line = f'  union {region}["{quoteText(name)}"]'
+        else:
+            if index > 1:
+                raise ConditionError(f'レベル3は高々1個であること（{node.lineNo}行目）')
+            if counts[1] < 3:
+                raise ConditionError(f'対応集合の出現: レベル3には集合 N1・N2・N3 が'
+                                     f'その前に出現していること（{node.lineNo}行目）')
+            region = 'N1,N2,N3'
+            line = f'  union {region}["{quoteText(name)}"]'
         if number is not None:
-            line += ':' + number
-        bodyLines.append(line)
+            line += f':{number}'
+        body.append(line)
         if node.color:
-            styleLines.append(f'  style {region} fill:{node.color}')
-    lines = ['venn-beta'] + bodyLines
-    if styleLines:
-        lines.append('')
-        lines += styleLines
+            styles.append(f'  style {region} fill:{node.color}')
+    if counts[1] < 1:
+        raise ConditionError('レベル1は1個以上であること')
+    lines = ['venn-beta'] + body
+    appendSection(lines, styles)
     return lines
 
 
@@ -959,401 +921,307 @@ def generateVenn(ctx):
 # table系（8.3）
 # ---------------------------------------------------------------------------
 
-def displayWidth(text):
-    return sum(2 if unicodedata.east_asian_width(ch) in ('W', 'F') else 1 for ch in text)
-
-
-def generateTable(ctx, typeId):
-    roots = ctx.tableForest
+def generateTable(roots, opts, ctx, typeId):
     if not roots:
-        raise ConditionError('ルートが1個も無い')
-    if maxLevel(roots) >= 3:
-        raise ConditionError('レベル3以上の節が存在する（レベルは2以下）')
-    boldColumn = int(typeId[5]) if len(typeId) > 5 and typeId[5].isdigit() else None
-    centering = typeId.endswith('c')
-    tableRows = []
+        raise ConditionError('ルートが1個以上あること')
+    rows = []
     for root in roots:
-        cells = [root.text] + [child.text for child in root.children]
-        cells = [FULL_WIDTH_SPACE if cell.replace(' ', '').replace('\t', '') == '' else cell
-                 for cell in cells]
-        tableRows.append(cells)
+        for child in root.children:
+            if child.children:
+                raise ConditionError(f'レベル3以上が存在しないこと（{child.children[0].lineNo}行目）')
+        rows.append([root.text] + [child.text for child in root.children])
+    rows = [[FULL_SPACE if cell.replace(' ', '').replace('\t', '') == '' else cell
+             for cell in row] for row in rows]
+
+    boldColumn = None
+    if typeId[5:6].isdigit():
+        boldColumn = int(typeId[5])
+    centering = typeId.endswith('c')
+
     columnWidths = {}
-    for cells in tableRows:
-        for columnIndex, cell in enumerate(cells):
-            columnWidths[columnIndex] = max(columnWidths.get(columnIndex, 0), displayWidth(cell))
+    for row in rows:
+        for col, cell in enumerate(row, 1):
+            columnWidths[col] = max(columnWidths.get(col, 0), displayWidth(cell))
+
     lines = ['@startsalt', '{#']
-    for rowIndex, cells in enumerate(tableRows):
-        outCells = []
-        for columnIndex, cell in enumerate(cells):
+    for rowIndex, row in enumerate(rows):
+        cellStrings = []
+        for col, cell in enumerate(row, 1):
             text = cell
-            if boldColumn is not None and (rowIndex == 0 or columnIndex == boldColumn - 1):
+            if boldColumn is not None and (rowIndex == 0 or col == boldColumn):
                 text = f'<b>{text}</b>'
             if centering:
-                padWidth = columnWidths[columnIndex] - displayWidth(cell)
-                padCount = padWidth // 2
-                leftCount = padCount // 2
-                rightCount = padCount - leftCount
-                if columnIndex == len(cells) - 1:
-                    rightCount = 0
-                text = FULL_WIDTH_SPACE * leftCount + text + FULL_WIDTH_SPACE * rightCount
-            outCells.append(text)
-        lines.append('| ' + ' | '.join(outCells))
-    lines += ['}', '@endsalt']
+                pad = columnWidths[col] - displayWidth(cell)
+                quarter = pad // 2
+                left = quarter // 2
+                right = quarter - left
+                if col == len(row):
+                    right = 0
+                text = FULL_SPACE * left + text + FULL_SPACE * right
+            cellStrings.append(text)
+        lines.append('| ' + ' | '.join(cellStrings))
+    lines.extend(['}', '@endsalt'])
     return lines
 
 
 # ---------------------------------------------------------------------------
-# struct-flow（10.5〜10.6）
+# struct-flow（10.5〜10.7）
 # ---------------------------------------------------------------------------
 
-def generateStructFlow(ctx):
-    roots = ctx.forest
-    options = ctx.options
-    layout = options.layout
+def generateStructFlow(roots, opts, ctx, typeId):
+    if not roots:
+        raise ConditionError('ルートが1個以上あること')
+    warnReverseOrBidirectional(roots, opts, ctx, typeId)
     depth = maxLevel(roots)
-    tightCoords, tightTotal = tightLevelCoordinates(roots, depth)
+    layout = opts.layout
+    spacyX = layout in ('spacyX', 'spacyXY')
+    spacyY = layout in ('spacyY', 'spacyXY')
+    tightCoords, tightTotal = tightLevelCoords(roots, depth)
     if layout == 'tight':
-        columnOfLevel = {level: tightCoords[level] for level in range(1, depth + 1)}
         width = tightTotal
-    elif layout in ('spacyX', 'spacyXY'):
-        columnOfLevel = {level: 3 * level - 2 for level in range(1, depth + 1)}
+    elif spacyX:
         width = 3 * depth - 2
     else:
-        columnOfLevel = {level: 2 * level - 1 for level in range(1, depth + 1)}
         width = 2 * depth - 1
-    spacyY = layout in ('spacyY', 'spacyXY')
-    blankRow = renderGridRow([], width)
+
+    def colOf(level):
+        if layout == 'tight':
+            return tightCoords[level]
+        if spacyX:
+            return 3 * level - 2
+        return 2 * level - 1
 
     groups = []
     for root in roots:
-        rows = []
+        groupRows = []
 
-        def visit(node, sameRow):
-            if not sameRow:
-                rows.append([])
-            rows[-1].append((columnOfLevel[node.level] - 1, 1, nodeDefinition(node)))
+        def walk(node, newRow):
+            if newRow:
+                groupRows.append({})
+            groupRows[-1][colOf(node.level)] = shapeDef(node.nodeId, node.text, node.shape)
             for index, child in enumerate(node.children):
-                visit(child, index == 0)
+                walk(child, index != 0)
 
-        visit(root, False)
-        groups.append(rows)
+        walk(root, True)
+        groups.append(groupRows)
 
     lines = []
     if layout == 'spacyPadding':
-        lines += BLOCK_SPACY_FRONTMATTER
-    lines += ['block', f'columns {width}']
-    for groupIndex, rows in enumerate(groups):
+        lines.extend(BLOCK_FRONTMATTER)
+    lines.extend(['block', f'columns {width}'])
+    fullSpace = spaceToken(width)
+    for groupIndex, groupRows in enumerate(groups):
         if groupIndex > 0:
             lines.append('')
             if spacyY:
-                lines.append(blankRow)
-        for rowIndex, items in enumerate(rows):
+                lines.append(fullSpace)
+        for rowIndex, rowCells in enumerate(groupRows):
             if rowIndex > 0 and spacyY:
-                lines.append(blankRow)
-            lines.append(renderGridRow(items, width))
+                lines.append(fullSpace)
+            lines.append(renderRow([rowCells.get(col) for col in range(1, width + 1)]))
 
-    edges = []
+    edgeLines = []
 
-    def visitEdges(node):
+    def walkEdges(node):
         for index, child in enumerate(node.children):
-            lineStyle = ctx.resolveLineStyle(child, 'struct-flow')
-            if child.label or index == 0:
+            if child.label is not None or index == 0:
                 source = node
             else:
                 source = node.children[index - 1]
-            edges.append(blockEdge(source.nodeId, child.nodeId, lineStyle, child.label, False))
-            visitEdges(child)
+            style = effectiveLine(child, opts, True)
+            edgeLines.append(blockEdge(source.nodeId, child.nodeId, style, child.label))
+            walkEdges(child)
 
     for rootIndex, root in enumerate(roots):
         if rootIndex > 0:
-            if edges:
-                edges.append('')
-            lineStyle = ctx.resolveLineStyle(root, 'struct-flow')
-            edges.append(blockEdge(roots[rootIndex - 1].nodeId, root.nodeId, lineStyle, None, False))
-        visitEdges(root)
-    if options.line in REVERSE_OR_BIDIRECTIONAL:
-        ctx.resolveLineStyle(None, 'struct-flow')
-    if edges:
-        lines.append('')
-        lines += edges
-    styles = colorStyleLines(iterDepthFirst(roots))
-    if styles:
-        lines.append('')
-        lines += styles
+            if edgeLines:
+                edgeLines.append('')
+            style = effectiveLine(root, opts, True)
+            edgeLines.append(blockEdge(roots[rootIndex - 1].nodeId, root.nodeId, style, None))
+        walkEdges(root)
+    appendSection(lines, edgeLines)
+    appendSection(lines, commonStyleLines(roots))
     return lines
 
 
 # ---------------------------------------------------------------------------
-# quadrant（9章）
+# quadrant（9）
 # ---------------------------------------------------------------------------
 
-def formatHundredths(value):
-    if value % 10 == 0:
-        return f'{value // 100}.{(value % 100) // 10}'
-    return f'{value // 100}.{value % 100:02d}'
+def formatCoord(value):
+    text = f'{value:.2f}'
+    if text.endswith('0'):
+        text = f'{value:.1f}'
+    return text
 
 
-def generateQuadrant(ctx):
-    roots = ctx.forest
+def generateQuadrant(roots, opts, ctx, typeId):
     if len(roots) != 2:
-        raise ConditionError(f'ルートがちょうど2個でない（ルートが{len(roots)}個ある）')
+        raise ConditionError(f'ルートがちょうど2個であること（ルートが{len(roots)}個ある）')
     for root in roots:
         if len(root.children) != 2:
-            raise ConditionError(f'{root.lineNo}行目のルートのレベル2の節がちょうど2個でない')
+            raise ConditionError(f'レベル2の節が各ルートにちょうど2個であること（{root.lineNo}行目）')
         for child in root.children:
             if not 1 <= len(child.children) <= 9:
-                raise ConditionError(f'{child.lineNo}行目のレベル2の節のレベル3の節が1個以上9個以下でない')
-    if maxLevel(roots) >= 4:
-        raise ConditionError('レベル4以上の節が存在する')
-    quadrantOf = {(0, 0): 3, (0, 1): 2, (1, 0): 4, (1, 1): 1}
-    quadrantNodes = {}
-    for rootIndex, root in enumerate(roots):
-        for childIndex, child in enumerate(root.children):
-            quadrantNodes[quadrantOf[(rootIndex, childIndex)]] = child
+                raise ConditionError(f'レベル3の節が各レベル2節に1個以上9個以下であること'
+                                     f'（{child.lineNo}行目）')
+            for grandChild in child.children:
+                if grandChild.children:
+                    raise ConditionError(f'レベル4以上が存在しないこと'
+                                         f'（{grandChild.children[0].lineNo}行目）')
+    first, second = roots
+    quadrantOf = {
+        3: first.children[0], 2: first.children[1],
+        4: second.children[0], 1: second.children[1],
+    }
     lines = []
-    fills = [f'    quadrant{k}Fill: "{quadrantNodes[k].color}"'
-             for k in range(1, 5) if quadrantNodes[k].color]
-    if fills:
-        lines += ['---', 'config:', '  themeVariables:'] + fills + ['---']
+    if any(quadrantOf[k].color for k in quadrantOf):
+        lines.extend(['---', 'config:', '  themeVariables:'])
+        for k in (1, 2, 3, 4):
+            if quadrantOf[k].color:
+                lines.append(f'    quadrant{k}Fill: "{quadrantOf[k].color}"')
+        lines.append('---')
     lines.append('quadrantChart')
-    lines.append(f'  x-axis "{mermaidQuote(roots[0].text)}" --> "{mermaidQuote(roots[1].text)}"')
-    lines.append(f'  y-axis "{mermaidQuote(roots[0].children[0].text)}" --> '
-                 f'"{mermaidQuote(roots[0].children[1].text)}"')
-    for k in range(1, 5):
-        lines.append(f'  quadrant-{k} "{mermaidQuote(quadrantNodes[k].children[0].text)}"')
+    lines.append(f'  x-axis "{quoteText(first.text)}" --> "{quoteText(second.text)}"')
+    lines.append(f'  y-axis "{quoteText(first.children[0].text)}" --> '
+                 f'"{quoteText(first.children[1].text)}"')
+    for k in (1, 2, 3, 4):
+        lines.append(f'  quadrant-{k} "{quoteText(quadrantOf[k].children[0].text)}"')
     for rootIndex, root in enumerate(roots):
-        xValue = 25 if rootIndex == 0 else 75
+        xValue = 0.25 if rootIndex == 0 else 0.75
         for childIndex, child in enumerate(root.children):
-            baseY = 40 if childIndex == 0 else 90
-            for pointIndex, point in enumerate(child.children[1:], 1):
-                yValue = baseY - 5 * (pointIndex - 1)
-                lines.append(f'  "{mermaidQuote(point.text)}": '
-                             f'[{formatHundredths(xValue)}, {formatHundredths(yValue)}] radius:0')
+            baseY = 0.4 if childIndex == 0 else 0.9
+            for j, point in enumerate(child.children[1:], 1):
+                yValue = round(baseY - 0.05 * (j - 1), 2)
+                lines.append(f'  "{quoteText(point.text)}": [{formatCoord(xValue)}, '
+                             f'{formatCoord(yValue)}] radius:0')
     return lines
 
 
 # ---------------------------------------------------------------------------
-# star（10.8〜10.9）
+# star（10.8〜10.10）
 # ---------------------------------------------------------------------------
 
-def roundHalfAway(value):
-    if value == 0:
-        return 0
-    sign = 1 if value > 0 else -1
-    return sign * int(math.floor(abs(value) + 0.5))
+def compactAxis(values):
+    """ブロックのある値だけを、0 を基準に順序を保って詰める写像を返す。"""
+    ordered = sorted(set(values) | {0})
+    zeroIndex = ordered.index(0)
+    return {value: index - zeroIndex for index, value in enumerate(ordered)}
 
 
-def estimatedTextWidth(text):
-    return sum(WIDE_CHAR_WIDTH if unicodedata.east_asian_width(ch) in ('W', 'F')
-               else NARROW_CHAR_WIDTH for ch in text)
-
-
-def estimatedBlockSize(node):
-    textWidth = estimatedTextWidth(node.text)
-    shape = node.shape or 'rect'
-    if shape == 'cyl':
-        return textWidth + 6, 43 + 0.18 * textWidth
-    if shape == 'circle':
-        diameter = math.hypot(textWidth, LABEL_HEIGHT) + 6
-        return diameter, diameter
-    if shape == 'dbl-circ':
-        diameter = math.hypot(textWidth, LABEL_HEIGHT) + 24
-        return diameter, diameter
-    if shape == 'diam':
-        return textWidth + 38, textWidth + 38
-    return textWidth + BLOCK_PADDING_X, BLOCK_HEIGHT
-
-
-def starAngles(degree, count):
-    return [degree + 360 * (index - 1) / count for index in range(1, count + 1)]
-
-
-def searchStarPlacement(center, peripherals, options, span):
-    minLineLength, labelMargin, minBlockGap, cellGap = STAR_LAYOUT_VALUES[options.layout]
-    blockWidthRatio = options.blockWidth if options.blockWidth is not None else 1
-    sizes = [estimatedBlockSize(node) for node in [center] + peripherals]
-    naturalWidth = max(size[0] for size in sizes) * blockWidthRatio
-    cellHeight = max(size[1] for size in sizes)
-    columnWidth = naturalWidth / span
-    colPitch = columnWidth + cellGap
-    rowPitch = cellHeight + cellGap
-    drawnWidth = columnWidth * span + cellGap * (span - 1)
-    needs = []
-    for node in peripherals:
-        if node.label:
-            needs.append((estimatedTextWidth(node.label) + LABEL_PADDING_X + 2 * labelMargin,
-                          LABEL_HEIGHT + 2 * labelMargin))
+def expandAxis(values, allValues):
+    present = set(allValues) | {0}
+    result = []
+    for value in values:
+        if value > 0:
+            result.append(value + sum(1 for q in present if 0 < q <= value))
+        elif value < 0:
+            result.append(value - sum(1 for q in present if value <= q < 0))
         else:
-            needs.append((minLineLength, minLineLength))
-    count = len(peripherals)
-    degree = options.degree
-    angles = starAngles(degree, count)
-
-    def cellsFor(radius):
-        cells = []
-        for angle in angles:
-            theta = math.radians(angle)
-            x = radius * math.sin(theta)
-            y = -radius * math.cos(theta)
-            cells.append((roundHalfAway(x / colPitch), roundHalfAway(y / rowPitch)))
-        return cells
-
-    def gaps(cellA, cellB):
-        gapX = abs(cellA[0] - cellB[0]) * colPitch - drawnWidth
-        gapY = abs(cellA[1] - cellB[1]) * rowPitch - cellHeight
-        return gapX, gapY
-
-    def isValid(cells, relaxed):
-        for index, cell in enumerate(cells):
-            gapX, gapY = gaps(cell, (0, 0))
-            if relaxed:
-                if not (gapX >= 0 or gapY >= 0):
-                    return False
-            elif not (gapX >= needs[index][0] or gapY >= needs[index][1]):
-                return False
-        threshold = 0 if relaxed else minBlockGap
-        for i in range(count):
-            for j in range(i + 1, count):
-                gapX, gapY = gaps(cells[i], cells[j])
-                if not (gapX >= threshold or gapY >= threshold):
-                    return False
-        return True
-
-    def distortion(cells):
-        step = 360 / count
-        deltas = []
-        rhos = []
-        for index, (column, row) in enumerate(cells):
-            realX = column * colPitch
-            realY = row * rowPitch
-            alpha = math.degrees(math.atan2(realX, -realY)) % 360
-            tau = (degree + step * index) % 360
-            diff = abs(alpha - tau) % 360
-            deltas.append(min(diff, 360 - diff))
-            rhos.append(math.hypot(realX, realY))
-        meanRho = sum(rhos) / len(rhos)
-        return ANGLE_WEIGHT * max(deltas) / step + (max(rhos) - min(rhos)) / meanRho
-
-    radiusStep = min(colPitch, rowPitch) / 8
-    firstRadius = None
-    bestCells = None
-    bestScore = None
-    bestRadius = None
-    k = 0
-    while True:
-        radius = rowPitch + k * radiusStep
-        if radius > rowPitch * 1000:
-            raise ConditionError('放射状の有効な配置が見つからない')
-        cells = cellsFor(radius)
-        if isValid(cells, False):
-            if firstRadius is None:
-                firstRadius = radius
-            score = distortion(cells) + SIZE_PENALTY * (radius / firstRadius - 1)
-            if bestCells is None or score < bestScore - 1e-9:
-                bestCells, bestScore, bestRadius = cells, score, radius
-        if firstRadius is not None and radius > firstRadius * SEARCH_RANGE:
-            break
-        k += 1
-
-    if options.radius is None:
-        return bestCells
-    radius = bestRadius * options.radius
-    cells = cellsFor(radius)
-    if not isValid(cells, True):
-        raise ConditionError(
-            f'--radius の倍率ではブロックどうしが重なる（間隔が0px未満となる。指定された倍率: {options.radius:g}）')
-    return cells
+            result.append(0)
+    return result
 
 
-def tightStarPlacement(peripherals, degree):
-    count = len(peripherals)
-    angles = starAngles(degree, count)
+def computeStarCells(children, degree, layout):
+    count = len(children)
     cells = None
-    for scale in range(1, TIGHT_MAX_SCALE + 1):
+    for scale in range(1, GRID_MAX_SCALE + 1):
         candidate = []
-        for angle in angles:
-            theta = math.radians(angle)
-            candidate.append((roundHalfAway(math.sin(theta) * TIGHT_SCALE_X * scale),
-                              roundHalfAway(-math.cos(theta) * TIGHT_SCALE_Y * scale)))
+        for index in range(1, count + 1):
+            theta = math.radians(degree + 360 * (index - 1) / count)
+            col = roundHalfAway(math.sin(theta) * GRID_SCALE_X * scale)
+            row = roundHalfAway(-math.cos(theta) * GRID_SCALE_Y * scale)
+            candidate.append((col, row))
         if len(set(candidate)) == count and (0, 0) not in candidate:
             cells = candidate
             break
     if cells is None:
-        raise ConditionError('--layout tight の放射状の配置が見つからない')
-    # 手順2: ブロックの無い行・列を除去して詰める
-    usedRows = sorted({row for _, row in cells} | {0})
-    usedColumns = sorted({column for column, _ in cells} | {0})
-    rowZero = usedRows.index(0)
-    columnZero = usedColumns.index(0)
-    rowMap = {row: index - rowZero for index, row in enumerate(usedRows)}
-    columnMap = {column: index - columnZero for index, column in enumerate(usedColumns)}
-    cells = [(columnMap[column], rowMap[row]) for column, row in cells]
+        raise ConditionError(f'拡大率 m が {GRID_MAX_SCALE} を超えても配置が得られない（10.9.1）')
+
+    # 手順2: 詰め
+    colMap = compactAxis([c for c, r in cells])
+    rowMap = compactAxis([r for c, r in cells])
+    cells = [(colMap[c], rowMap[r]) for c, r in cells]
+
     # 手順3: 線ラベルの空き
-    gapUp = gapDown = gapLeft = gapRight = 0
-    for node, (column, row) in zip(peripherals, cells):
-        if not node.label:
+    kUp = 0
+    kDown = 0
+    gapLeft = 0
+    gapRight = 0
+    upCandidates = []
+    downCandidates = []
+    for child, (col, row) in zip(children, cells):
+        if child.label is None:
             continue
-        if row < 0:
-            gapUp = 1
-        elif row > 0:
-            gapDown = 1
-        elif column < 0:
-            gapLeft = 1
-        elif column > 0:
-            gapRight = 1
-    moved = []
-    for column, row in cells:
-        if row < 0:
-            row -= gapUp
-        elif row > 0:
-            row += gapDown
-        elif column < 0:
-            column -= gapLeft
-        elif column > 0:
-            column += gapRight
-        moved.append((column, row))
-    return moved
+        if row == 0:
+            if col < 0:
+                gapLeft = 1
+            elif col > 0:
+                gapRight = 1
+        elif abs(row) >= abs(col):
+            if row < 0:
+                upCandidates.append(-row)
+            else:
+                downCandidates.append(row)
+    if upCandidates:
+        kUp = min(upCandidates)
+    if downCandidates:
+        kDown = min(downCandidates)
+    shifted = []
+    for col, row in cells:
+        if row == 0:
+            if col < 0:
+                col -= gapLeft
+            elif col > 0:
+                col += gapRight
+        elif kUp >= 1 and row <= -kUp:
+            row -= 1
+        elif kDown >= 1 and row >= kDown:
+            row += 1
+        shifted.append((col, row))
+    cells = shifted
+
+    # 手順4: ブロック間の空白
+    if layout in ('spacyX', 'spacyXY'):
+        cols = [c for c, r in cells]
+        newCols = expandAxis(cols, cols)
+        cells = [(nc, r) for nc, (c, r) in zip(newCols, cells)]
+    if layout in ('spacyY', 'spacyXY'):
+        rows = [r for c, r in cells]
+        newRows = expandAxis(rows, rows)
+        cells = [(c, nr) for nr, (c, r) in zip(newRows, cells)]
+    return cells
 
 
-def generateStar(ctx):
-    center = requireSingleRoot(ctx.forest)
-    peripherals = center.children
-    if not peripherals:
-        raise ConditionError('レベル2の節が1個も無い')
-    if maxLevel([center]) >= 3:
-        raise ConditionError('レベル3以上の節が存在する')
-    options = ctx.options
-    tight = options.layout == 'tight'
-    if tight:
-        span = 1
-        cells = tightStarPlacement(peripherals, options.degree)
-    else:
-        span = options.span
-        cells = searchStarPlacement(center, peripherals, options, span)
-    placed = [(center, (0, 0))] + list(zip(peripherals, cells))
-    minColumn = min(cell[0] for _, cell in placed)
-    endColumn = max(cell[0] for _, cell in placed) + span
-    width = endColumn - minColumn
-    minRow = min(cell[1] for _, cell in placed)
-    maxRow = max(cell[1] for _, cell in placed)
-    suffix = f':{span}' if span >= 2 else ''
+def generateStar(roots, opts, ctx, typeId):
+    requireSingleRoot(roots, typeId)
+    root = roots[0]
+    if not root.children:
+        raise ConditionError('レベル2の節が1個以上あること')
+    for child in root.children:
+        if child.children:
+            raise ConditionError(f'レベル3以上が存在しないこと（{child.children[0].lineNo}行目）')
+    cells = computeStarCells(root.children, opts.degree, opts.layout)
+    allCells = [(0, 0)] + cells
+    minCol = min(c for c, r in allCells)
+    maxCol = max(c for c, r in allCells)
+    minRow = min(r for c, r in allCells)
+    maxRow = max(r for c, r in allCells)
+    width = maxCol - minCol + 1
+    cellMap = {(0 - minRow + 1, 0 - minCol + 1): shapeDef(root.nodeId, root.text, root.shape)}
+    for child, (col, row) in zip(root.children, cells):
+        cellMap[(row - minRow + 1, col - minCol + 1)] = shapeDef(child.nodeId, child.text, child.shape)
+
     lines = []
-    if options.layout == 'spacyPadding':
-        lines += BLOCK_SPACY_FRONTMATTER
-    lines += ['block', f'columns {width}']
-    for row in range(minRow, maxRow + 1):
-        items = [(cell[0] - minColumn, span, nodeDefinition(node) + suffix)
-                 for node, cell in placed if cell[1] == row]
-        lines.append(renderGridRow(items, width))
-    lines.append('')
-    reverse = options.arrowDirection == 'reverse'
-    for node in peripherals:
-        lines.append(blockEdge(center.nodeId, node.nodeId, ctx.resolveLineStyle(node),
-                               node.label, reverse))
-    styles = colorStyleLines([center] + peripherals)
-    if styles:
-        lines.append('')
-        lines += styles
+    if opts.layout == 'spacyPadding':
+        lines.extend(BLOCK_FRONTMATTER)
+    lines.extend(['block', f'columns {width}'])
+    lines.extend(renderGrid(cellMap, maxRow - minRow + 1, width))
+    reverse = opts.arrowDirection == 'reverse'
+    edgeLines = [blockEdge(root.nodeId, child.nodeId, effectiveLine(child, opts, False),
+                           child.label, reverse) for child in root.children]
+    appendSection(lines, edgeLines)
+    appendSection(lines, commonStyleLines(roots))
     return lines
 
 
@@ -1361,193 +1229,214 @@ def generateStar(ctx):
 # genogram（10.11）
 # ---------------------------------------------------------------------------
 
+GENDER_MAP = {'m': 'm', 'ｍ': 'm', 'f': 'f', 'ｆ': 'f', 'q': 'q', 'ｑ': 'q'}
+GENDER_SHAPE = {'m': 'rect', 'f': 'trap-b', 'q': 'circle'}
+SEPARATOR_PATTERN = re.compile(r'[&＆](結婚|離婚)')
+
+
 class Person:
-    def __init__(self, gender, displayText, noText, deceased, emphasized, isSelf):
+    def __init__(self, gender, displayText, textless):
         self.gender = gender
         self.displayText = displayText
-        self.noText = noText
-        self.deceased = deceased
-        self.emphasized = emphasized
-        self.isSelf = isSelf
+        self.textless = textless
+        self.deceased = False
+        self.emphasis = False
+        self.principal = False
         self.nodeId = ''
 
-    @property
-    def shape(self):
-        return (GENDER_SELF_SHAPE if self.isSelf else GENDER_SHAPE)[self.gender]
-
     def definition(self):
-        return mermaidNodeDef(self.nodeId, self.displayText, self.shape)
+        return shapeDef(self.nodeId, self.displayText, GENDER_SHAPE[self.gender])
 
     def styleLine(self):
-        if self.deceased and self.emphasized:
+        if self.deceased and self.emphasis:
             return f'style {self.nodeId} fill:#000,color:#fff,stroke-width:3px'
         if self.deceased:
             return f'style {self.nodeId} fill:#000,color:#fff'
-        if self.emphasized:
+        if self.principal and self.emphasis:
+            return f'style {self.nodeId} fill:#ff0,stroke-width:9px'
+        if self.principal:
+            return f'style {self.nodeId} stroke-width:9px'
+        if self.emphasis:
             return f'style {self.nodeId} fill:#ff0,stroke-width:3px'
         return None
 
 
 def parsePerson(text, lineNo):
-    personText = text.strip(' \t')
-    if personText == '' or personText[0] not in GENDER_MAP:
-        raise ConditionError(f'{lineNo}行目の節: 人物「{personText}」が性別記号で始まらない（性別記号は m / f / q）')
-    gender = GENDER_MAP[personText[0]]
-    namePart = personText[1:].strip(' \t')
-    noText = namePart == '' or (len(namePart) == 1 and GENDER_MAP.get(namePart) == gender)
-    if noText:
-        return Person(gender, FULL_WIDTH_SPACE, True, False, False, False)
-    deceased = namePart.startswith('亡')
-    emphasized = namePart.endswith('＊')
-    core = namePart[:-1] if emphasized else namePart
-    selfPart = core.split('\\n', 1)[0]
-    return Person(gender, namePart, False, deceased, emphasized, selfPart == '本人')
+    text = text.strip(' \t')
+    if text == '' or text[0] not in GENDER_MAP:
+        raise ConditionError(f'{lineNo}行目: 人物「{text}」が性別記号（m / f / q）で始まらない')
+    gender = GENDER_MAP[text[0]]
+    namePart = text[1:].strip(' \t')
+    textless = namePart == '' or (len(namePart) == 1 and GENDER_MAP.get(namePart) == gender)
+    person = Person(gender, FULL_SPACE if textless else namePart, textless)
+    if not textless:
+        display = namePart
+        person.deceased = display.startswith('亡')
+        person.emphasis = display.endswith('＊')
+        core = display[:-1] if person.emphasis else display
+        core = core.split('\\n', 1)[0]
+        person.principal = core == '本人'
+    return person
 
 
 class Household:
-    def __init__(self, node, left, right, marriageKind):
+    def __init__(self, node):
         self.node = node
-        self.left = left
-        self.right = right
-        self.marriageKind = marriageKind  # None / '結婚' / '離婚'
-        if right is None:
-            self.primary, self.spouse = left, None
-        elif left.noText and not right.noText:
-            self.primary, self.spouse = right, left
+        matches = list(SEPARATOR_PATTERN.finditer(node.text))
+        if len(matches) > 1:
+            raise ConditionError(f'{node.lineNo}行目: 1つの節に区切り（&結婚 / &離婚）が'
+                                 f'{len(matches)}個ある（高々1個であること）')
+        nodeId = node.nodeId
+        if matches:
+            match = matches[0]
+            self.left = parsePerson(node.text[:match.start()], node.lineNo)
+            self.right = parsePerson(node.text[match.end():], node.lineNo)
+            self.divorce = match.group(1) == '離婚'
+            self.couple = True
+            self.mainIsLeft = not (self.left.textless and not self.right.textless)
+            self.main = self.left if self.mainIsLeft else self.right
+            self.spouse = self.right if self.mainIsLeft else self.left
+            self.main.nodeId = nodeId
+            self.spouse.nodeId = nodeId + 's'
+            self.marriageId = 'M' + nodeId[1:]
+            self.anchorId = self.marriageId
         else:
-            self.primary, self.spouse = left, right
-        self.primary.nodeId = node.nodeId
-        if self.spouse is not None:
-            self.spouse.nodeId = node.nodeId + 's'
-        self.marriageId = 'M' + node.nodeId[1:]
-        self.extent = 0 if right is None else 1
-
-    @property
-    def anchorId(self):
-        return self.marriageId if self.right is not None else self.primary.nodeId
+            self.left = parsePerson(node.text, node.lineNo)
+            self.right = None
+            self.couple = False
+            self.mainIsLeft = True
+            self.main = self.left
+            self.spouse = None
+            self.main.nodeId = nodeId
+            self.marriageId = None
+            self.anchorId = nodeId
+        self.children = []
+        self.extent = 1 if self.couple else 0
+        self.width = 0
+        self.anchor = 0
+        self.childBases = []
+        self.mainCol = 0
 
     def marriageDefinition(self):
-        return self.marriageId + ('((" "))' if self.marriageKind == '結婚' else '(("//"))')
+        return f'{self.marriageId}(("//"))' if self.divorce else f'{self.marriageId}((" "))'
 
 
-def parseHousehold(node):
-    separators = list(GENOGRAM_SEPARATOR_RE.finditer(node.text))
-    if len(separators) > 1:
-        raise ConditionError(f'{node.lineNo}行目の節: 1つの節に区切り（&結婚 / &離婚）が2個以上ある')
-    if not separators:
-        return Household(node, parsePerson(node.text, node.lineNo), None, None)
-    separator = separators[0]
-    left = parsePerson(node.text[:separator.start()], node.lineNo)
-    right = parsePerson(node.text[separator.end():], node.lineNo)
-    return Household(node, left, right, separator.group(1))
-
-
-def generateGenogram(ctx):
-    root = requireSingleRoot(ctx.forest)
-    nodes = list(iterDepthFirst([root]))
-    households = {node.nodeId: parseHousehold(node) for node in nodes}
-    layout = ctx.options.layout
-
-    subtreeWidth = {}
-    anchorColumn = {}
-    childBases = {}
-    primaryColumn = {}
-
-    def layoutNode(node):
-        household = households[node.nodeId]
-        extent = household.extent
-        for child in node.children:
-            layoutNode(child)
+def layoutHousehold(house):
+    for child in house.children:
+        layoutHousehold(child)
+    extent = house.extent
+    kids = house.children
+    if kids:
         bases = []
         total = 0
-        for child in node.children:
+        for child in kids:
             bases.append(total)
-            total += subtreeWidth[child.nodeId]
-        if node.children:
-            first, last = node.children[0], node.children[-1]
-            anchor = (bases[0] + primaryColumn[first.nodeId]
-                      + bases[-1] + primaryColumn[last.nodeId]) // 2
-        else:
-            anchor = extent
-        shift = max(0, extent - anchor)
-        bases = [base + shift for base in bases]
-        anchor += shift
-        if node.children:
-            width = max(total + shift, anchor + extent + 1)
-        else:
-            width = 2 * extent + 1
-        subtreeWidth[node.nodeId] = width
-        anchorColumn[node.nodeId] = anchor
-        childBases[node.nodeId] = bases
-        if household.right is None:
-            primaryColumn[node.nodeId] = anchor
-        elif household.primary is household.left:
-            primaryColumn[node.nodeId] = anchor - 1
-        else:
-            primaryColumn[node.nodeId] = anchor + 1
+            total += child.width
+        anchor = (bases[0] + kids[0].mainCol + bases[-1] + kids[-1].mainCol) // 2
+    else:
+        bases = []
+        total = 0
+        anchor = extent
+    shift = max(0, extent - anchor)
+    bases = [b + shift for b in bases]
+    anchor += shift
+    if kids:
+        width = max(total + shift, anchor + extent + 1)
+    else:
+        width = 2 * extent + 1
+    house.childBases = bases
+    house.anchor = anchor
+    house.width = width
+    if house.couple:
+        house.mainCol = anchor - 1 if house.mainIsLeft else anchor + 1
+    else:
+        house.mainCol = anchor
 
-    layoutNode(root)
-    width = subtreeWidth[root.nodeId]
-    depth = maxLevel([root])
-    rowCells = {level: [] for level in range(1, depth + 1)}
 
-    def placeNode(node, base):
-        household = households[node.nodeId]
-        anchor = base + anchorColumn[node.nodeId]
-        if household.right is None:
-            rowCells[node.level].append((anchor, household.primary.definition()))
+def generateGenogram(roots, opts, ctx, typeId):
+    requireSingleRoot(roots, typeId)
+
+    def build(node):
+        house = Household(node)
+        house.children = [build(child) for child in node.children]
+        return house
+
+    rootHouse = build(roots[0])
+    layoutHousehold(rootHouse)
+
+    placements = []  # (level, col(1始まり), definition)
+
+    def place(house, base):
+        level = house.node.level
+        anchorCol = base + house.anchor + 1
+        if house.couple:
+            placements.append((level, anchorCol - 1, house.left.definition()))
+            placements.append((level, anchorCol, house.marriageDefinition()))
+            placements.append((level, anchorCol + 1, house.right.definition()))
         else:
-            rowCells[node.level].append((anchor - 1, household.left.definition()))
-            rowCells[node.level].append((anchor, household.marriageDefinition()))
-            rowCells[node.level].append((anchor + 1, household.right.definition()))
-        for child, childBase in zip(node.children, childBases[node.nodeId]):
-            placeNode(child, base + childBase)
+            placements.append((level, anchorCol, house.main.definition()))
+        for child, childBase in zip(house.children, house.childBases):
+            place(child, base + childBase)
 
-    placeNode(root, 0)
-    spacyX = layout in ('spacyX', 'spacyXY')
-    blankCount = {'tight': 0, 'spacyY': 2, 'spacyXY': 2}.get(layout, 1)
-    gridWidth = 2 * width - 1 if spacyX else width
+    place(rootHouse, 0)
+    gridWidth = rootHouse.width
+    depth = max(level for level, col, definition in placements)
+
+    layout = opts.layout
+    spacers = {'tight': 0, 'normal': 1, 'spacyX': 1, 'spacyY': 2, 'spacyXY': 2,
+               'spacyPadding': 1}[layout]
+    doubleCols = layout in ('spacyX', 'spacyXY')
+    width = 2 * gridWidth - 1 if doubleCols else gridWidth
+
+    rowsByLevel = {}
+    for level, col, definition in placements:
+        outCol = 2 * col - 1 if doubleCols else col
+        rowsByLevel.setdefault(level, {})[outCol] = definition
+
     lines = []
     if layout == 'spacyPadding':
-        lines += BLOCK_SPACY_FRONTMATTER
-    lines += ['block', f'columns {gridWidth}']
-    blankRow = renderGridRow([], gridWidth)
+        lines.extend(BLOCK_FRONTMATTER)
+    lines.extend(['block', f'columns {width}'])
     for level in range(1, depth + 1):
         if level > 1:
-            lines += [blankRow] * blankCount
-        items = [((2 * column if spacyX else column), 1, text) for column, text in rowCells[level]]
-        lines.append(renderGridRow(items, gridWidth))
+            lines.extend([spaceToken(width)] * spacers)
+        rowCells = rowsByLevel.get(level, {})
+        lines.append(renderRow([rowCells.get(col) for col in range(1, width + 1)]))
 
-    edges = []
+    def internalEdges(house):
+        if not house.couple:
+            return []
+        return [f'{house.main.nodeId} --- {house.marriageId}',
+                f'{house.marriageId} --- {house.spouse.nodeId}']
 
-    def householdEdges(household):
-        if household.right is not None:
-            edges.append(f'{household.primary.nodeId} --- {household.marriageId}')
-            edges.append(f'{household.marriageId} --- {household.spouse.nodeId}')
-
-    householdEdges(households[root.nodeId])
-    for parent in iterBreadthFirst([root]):
-        parentHousehold = households[parent.nodeId]
+    edgeLines = internalEdges(rootHouse)
+    queue = [rootHouse]
+    index = 0
+    while index < len(queue):
+        parent = queue[index]
+        index += 1
         for child in parent.children:
-            childHousehold = households[child.nodeId]
-            edges.append(f'{parentHousehold.anchorId} --- {childHousehold.primary.nodeId}')
-            householdEdges(childHousehold)
-    if edges:
-        lines.append('')
-        lines += edges
+            edgeLines.append(f'{parent.anchorId} --- {child.main.nodeId}')
+            edgeLines.extend(internalEdges(child))
+            queue.append(child)
+    appendSection(lines, edgeLines)
 
-    styles = []
-    for node in nodes:
-        household = households[node.nodeId]
-        for person in (household.primary, household.spouse):
-            if person is not None and person.styleLine():
-                styles.append(person.styleLine())
-        if household.right is not None:
-            fill = '#000' if household.marriageKind == '結婚' else '#fff'
-            styles.append(f'style {household.marriageId} fill:{fill}')
-    if styles:
-        lines.append('')
-        lines += styles
+    styleLines = []
+
+    def collectStyles(house):
+        for person in (house.main, house.spouse):
+            if person is not None:
+                styleLine = person.styleLine()
+                if styleLine:
+                    styleLines.append(styleLine)
+        if house.couple:
+            fill = '#fff' if house.divorce else '#000'
+            styleLines.append(f'style {house.marriageId} fill:{fill}')
+        for child in house.children:
+            collectStyles(child)
+
+    collectStyles(rootHouse)
+    appendSection(lines, styleLines)
     return lines
 
 
@@ -1555,103 +1444,192 @@ def generateGenogram(ctx):
 # ブロックの処理
 # ---------------------------------------------------------------------------
 
-def generateType(ctx, typeId):
-    if typeId == 'hier-mind':
-        return generateMindmap(ctx, typeId, False)
-    if typeId == 'hier-mindlabel':
-        return generateMindmap(ctx, typeId, True)
-    if typeId == 'hier-flow':
-        return generateHierFlow(ctx)
-    if typeId == 'hier-block':
-        return generateHierBlock(ctx)
-    if typeId == 'fishBone':
-        return generateFishBone(ctx)
-    if typeId == 'pie':
-        return generatePie(ctx)
-    if typeId == 'venn':
-        return generateVenn(ctx)
-    if typeId in TABLE_TYPES:
-        return generateTable(ctx, typeId)
-    if typeId == 'struct-flow':
-        return generateStructFlow(ctx)
-    if typeId == 'quadrant':
-        return generateQuadrant(ctx)
-    if typeId == 'star':
-        return generateStar(ctx)
-    if typeId == 'genogram':
-        return generateGenogram(ctx)
-    raise ValueError(typeId)
+GENERATORS = {
+    'hier-mind': generateMindmap,
+    'hier-mindlabel': generateMindmap,
+    'hier-block': generateHierBlock,
+    'hier-flow': generateHierFlow,
+    'fishBone': generateFishBone,
+    'pie': generatePie,
+    'venn': generateVenn,
+    'struct-flow': generateStructFlow,
+    'quadrant': generateQuadrant,
+    'star': generateStar,
+    'genogram': generateGenogram,
+}
+for _tableType in TABLE_TYPES:
+    GENERATORS[_tableType] = generateTable
 
 
-def processBlock(block, reporter):
-    """ブロックを処理し、置き換え後の行のリストを返す。"""
+def processBlock(block):
+    """1つのheading2diagramブロックを処理し、置き換え後の行リストを返す。
+
+    エラー終了の事象が生じた場合は BlockError を送出する。
+    """
+    startLine = block['startLine']
     try:
-        options = parseBlockOptions(block.optionString)
+        opts = parseBlockOptions(block['options'])
     except BlockOptionError as exc:
-        raise FatalError(f'{block.startLineNo}行目のブロック: ブロックオプションのエラー: {exc}')
-    explicit = options.types is not None
-    targets = list(options.types) if explicit else list(DEFAULT_TYPES)
-    warnEmpty = any(typeId not in TABLE_TYPES for typeId in targets)
-    headings = parseHeadings(block, reporter, warnEmpty)
-    forest = buildForest(headings, False, reporter)
-    if not forest:
-        raise FatalError(f'{block.startLineNo}行目のブロック: 有効な見出し行が1行も無い')
-    assignNodeIds(forest)
-    tableForest = None
-    if any(typeId in TABLE_TYPES for typeId in targets):
-        tableForest = buildForest(headings, True, reporter)
-    ctx = TypeContext(forest, tableForest, options, reporter, block.startLineNo)
-    hasLabel = any(node.label for node in iterDepthFirst(forest))
+        raise BlockError(f'{startLine}行目のheading2diagramブロック: ブロックオプションのエラー: {exc}')
 
-    if explicit:
-        resolvedTargets = []
-        for typeId in targets:
-            if typeId == 'hier-mind' and hasLabel:
-                reporter.warn(f'{block.startLineNo}行目のブロック: 入力にラベル（|x|）が含まれるため、hier-mind に代えて hier-mindlabel として生成する')
-                typeId = 'hier-mindlabel'
-            resolvedTargets.append(typeId)
-    else:
-        resolvedTargets = [typeId for typeId in DEFAULT_TYPES
-                           if not (typeId == 'hier-mind' and hasLabel)
-                           and not (typeId == 'hier-mindlabel' and not hasLabel)]
+    explicit = bool(opts.types)
+    ctx = BlockContext(startLine, explicit)
+    raws = scanHeadingLines(block['body'], ctx)
+
+    targetTypes = list(opts.types) if explicit else list(DEFAULT_TYPES)
+    needsNormalParse = any(t != 'genogram' for t in targetTypes)
+    needsGenogram = 'genogram' in targetTypes
+
+    entries, normalWarnings = parseEntries(raws, False)
+    if needsNormalParse:
+        for message in normalWarnings:
+            ctx.warn(message)
+    genogramEntries = None
+    if needsGenogram:
+        genogramEntries, genogramWarnings = parseEntries(raws, True)
+        for message in genogramWarnings:
+            ctx.warn(message)
+
+    validEntries = genogramEntries if not needsNormalParse else entries
+    if not any(entry.text != '' for entry in validEntries):
+        raise BlockError(f'{startLine}行目のheading2diagramブロック: 有効な見出し行が1行も無い')
+
+    if any(t not in TABLE_TYPES for t in targetTypes):
+        for entry in entries:
+            if entry.text == '':
+                ctx.warn(f'{entry.lineNo}行目: 内容（テキスト）が空の見出し行である'
+                         f'（table系以外の図種では無視し、table系では空セルとして扱う）')
+
+    trees = {}
+
+    def getTree(kind):
+        if kind not in trees:
+            if kind == 'table':
+                trees[kind] = buildTree(entries, True, ctx)
+            elif kind == 'genogram':
+                trees[kind] = buildTree(genogramEntries, False, ctx)
+            else:
+                trees[kind] = buildTree(entries, False, ctx)
+        return trees[kind]
+
+    if not explicit:
+        hasLabel = any(node.label for node in iterDfs(getTree('normal')))
+        if hasLabel:
+            targetTypes[0] = 'hier-mindlabel'
 
     units = []
-    for typeId in resolvedTargets:
+    errors = []
+    for typeId in targetTypes:
+        if typeId in TABLE_TYPES:
+            roots = getTree('table')
+        elif typeId == 'genogram':
+            roots = getTree('genogram')
+        else:
+            roots = getTree('normal')
         try:
-            bodyLines = generateType(ctx, typeId)
+            bodyLines = GENERATORS[typeId](roots, opts, ctx, typeId)
         except ConditionError as exc:
-            message = f'{block.startLineNo}行目のブロック: 図種 {typeId} の入力条件を満たさない: {exc}'
+            message = f'{startLine}行目のheading2diagramブロック: 図種 {typeId} の入力条件違反: {exc}'
             if explicit:
-                raise FatalError(message)
-            reporter.warn(message + '（この図種をスキップする）')
+                errors.append(message)
+            else:
+                ctx.warn(message + '。この図種をスキップする')
             continue
         fence = '```plantuml' if typeId in PLANTUML_TYPES else '```mermaid'
         units.append([fence] + bodyLines + ['```'])
+
+    if errors:
+        raise BlockError('\n'.join(errors))
     if not units:
-        raise FatalError(f'{block.startLineNo}行目のブロック: 生成できた図種が1つも無い')
-    replacement = []
+        raise BlockError(f'{startLine}行目のheading2diagramブロック: 生成できた図種が1つも無い')
+
+    result = []
     for index, unit in enumerate(units):
         if index > 0:
-            replacement.append('')
-        replacement += unit
-    return replacement
+            result.append('')
+        result.extend(unit)
+    return result
 
 
-def convertDocument(text, reporter):
-    lines = splitLines(text)
-    items = scanDocument(lines, reporter)
-    blocks = [item for item in items if isinstance(item, Block)]
-    if not blocks:
-        reporter.warn('入力ファイルにheading2diagramブロックが1つも無いため、入力をそのまま出力する')
+# ---------------------------------------------------------------------------
+# Markdown の走査（4.0）
+# ---------------------------------------------------------------------------
+
+OPEN_FENCE_PATTERN = re.compile(r'^(`{3,}|~{3,})(.*)$')
+
+
+def scanDocument(lines):
+    """入力行を、そのまま出力する行とheading2diagramブロックの列に分ける。"""
+    segments = []
+    index = 0
+    total = len(lines)
+    while index < total:
+        line = lines[index]
+        match = OPEN_FENCE_PATTERN.match(line)
+        if match and not (match.group(1)[0] == '`' and '`' in match.group(2)):
+            fenceChar = match.group(1)[0]
+            fenceCount = len(match.group(1))
+            info = match.group(2)
+            closePattern = re.compile('^' + re.escape(fenceChar) + '{' + str(fenceCount) + r',}[ \t]*$')
+            endIndex = None
+            for j in range(index + 1, total):
+                if closePattern.match(lines[j]):
+                    endIndex = j
+                    break
+            if endIndex is None:
+                printWarning(f'{index + 1}行目: コードブロックの終了フェンス行が無いままファイル末尾に達した。'
+                             f'ファイル末尾までを本文とする')
+                bodyEnd = total
+                nextIndex = total
+            else:
+                bodyEnd = endIndex
+                nextIndex = endIndex + 1
+            stripped = info.strip(' \t')
+            isTarget = stripped == 'heading2diagram' or re.match(r'heading2diagram[ \t]', stripped)
+            if isTarget:
+                segments.append({
+                    'kind': 'block',
+                    'startLine': index + 1,
+                    'options': stripped[len('heading2diagram'):],
+                    'body': [(j + 1, lines[j]) for j in range(index + 1, bodyEnd)],
+                })
+            else:
+                for j in range(index, nextIndex):
+                    segments.append({'kind': 'text', 'line': lines[j]})
+            index = nextIndex
+            continue
+        segments.append({'kind': 'text', 'line': line})
+        index += 1
+    return segments
+
+
+def convertDocument(content):
+    """入力文書全体を変換し、(出力文字列 or None, 終了コード) を返す。"""
+    lines = content.split('\n')
+    if lines and lines[-1] == '':
+        lines.pop()
+    segments = scanDocument(lines)
     outputLines = []
-    for item in items:
-        if isinstance(item, Block):
-            outputLines += processBlock(item, reporter)
-        else:
-            outputLines.append(item)
+    hasBlock = False
+    hasError = False
+    for segment in segments:
+        if segment['kind'] == 'text':
+            outputLines.append(segment['line'])
+            continue
+        hasBlock = True
+        try:
+            outputLines.extend(processBlock(segment))
+        except BlockError as exc:
+            hasError = True
+            for message in str(exc).split('\n'):
+                printError(message)
+    if hasError:
+        return None, 1
+    if not hasBlock:
+        printWarning('入力ファイルにheading2diagramブロックが1つも無い。入力をそのまま出力する')
     if not outputLines:
-        return ''
-    return '\n'.join(outputLines) + '\n'
+        return '', 0
+    return '\n'.join(outputLines) + '\n', 0
 
 
 # ---------------------------------------------------------------------------
@@ -1660,39 +1638,36 @@ def convertDocument(text, reporter):
 
 def main(argv=None):
     try:
-        sys.stderr.reconfigure(encoding='utf-8')
+        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
     except (AttributeError, ValueError):
         pass
-    argParser = argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog='heading2diagram.py',
-        description='見出し形式Markdownの heading2diagram ブロックからダイアグラム定義を生成する')
-    argParser.add_argument('input', metavar='INPUT.md', help='入力のMarkdownファイル')
-    argParser.add_argument('-o', '--output', metavar='OUTPUT.md', help='出力ファイル（省略時は標準出力）')
-    args = argParser.parse_args(argv)
+        description='見出し形式Markdownからダイアグラム定義（PlantUML / Mermaid）を生成する')
+    parser.add_argument('input', metavar='INPUT.md', help='入力Markdownファイル')
+    parser.add_argument('-o', '--output', help='出力ファイル（省略時は標準出力）')
+    args = parser.parse_args(argv)
 
     try:
-        with open(args.input, encoding='utf-8') as inputFile:
-            text = inputFile.read()
+        with open(args.input, 'r', encoding='utf-8') as inputFile:
+            content = inputFile.read()
     except (OSError, UnicodeDecodeError) as exc:
-        printError(f'入力ファイル {args.input} を読み込めない: {exc}')
+        printError(f'入力ファイルを読み込めない: {args.input}: {exc}')
         return 1
 
-    reporter = Reporter()
-    try:
-        outputText = convertDocument(text, reporter)
-    except FatalError as exc:
-        printError(str(exc))
-        return 1
+    output, exitCode = convertDocument(content)
+    if exitCode != 0:
+        return exitCode
 
     if args.output:
         try:
             with open(args.output, 'w', encoding='utf-8', newline='\n') as outputFile:
-                outputFile.write(outputText)
+                outputFile.write(output)
         except OSError as exc:
-            printError(f'出力ファイル {args.output} へ書き込めない: {exc}')
+            printError(f'出力ファイルへ書き込めない: {args.output}: {exc}')
             return 1
     else:
-        sys.stdout.buffer.write(outputText.encode('utf-8'))
+        sys.stdout.buffer.write(output.encode('utf-8'))
         sys.stdout.flush()
     return 0
 
