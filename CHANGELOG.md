@@ -1,5 +1,53 @@
 # Changelog / 変更履歴
 
+## 2.2.0 — 2026-12-15
+
+### 日本語
+
+#### 互換性のない変更
+
+- `genogram` の記法を全面的に改訂した。夫婦は `人物=関係テキスト=人物`（点線の関係は `人物=.関係テキスト=人物`）で記述し、関係テキストを2人の間の関係ブロックに表示する。2.1.0 の `&結婚`・`&離婚`・`亡`・`＊` は使用できない。
+- 性識別子 `m` / `f` / `q` の形状を、男性は四角、女性は円形、不定は台形とした。
+
+#### 追加
+
+- `genogram` に、本人（`本人` / `Client`。枠の太さ 8px）、黒塗り（`黒塗り;` / `Black-filled;`）、同居人（`(同)` / `(H)`）、多胎児（`I数字;` / `M数字;`）、点線で親と結ぶ子（`点線;` / `dotted;`）、無枠の人物（`無枠;` / `borderless;`）の記法を追加した。
+- `genogram` の第1階層を複数記述できるようにし、同じ階層の同じ人物を1人にまとめるようにした。これにより、再婚や配偶者の家系を1つの図に描ける。
+- `genogram` のレイアウトを、兄弟姉妹を記述順に左から並べ、夫婦の横線に他のブロックが入らず、親子の線をできるだけ垂直にする手順とした。
+
+#### 変更
+
+- 警告・エラーのメッセージを英語とした（例 `error: line 1: pie: input condition not satisfied: ...`）。
+- エラーが生じた場合は、最初のエラーを出力して終了するようにした（出力ファイルは作成しない）。
+
+#### 例・テスト
+
+- 例9（日本語・英語）を新しい記法で書き直し、変換結果を更新した。
+- `tests/test_examples.py` の複数エラーのテストを、最初のエラーで終了することを確認するテストに変更した。
+
+### English
+
+#### Breaking changes
+
+- The notation of `genogram` has been completely revised. A couple is written as `person=relation text=person` (`person=.relation text=person` for a dotted relation), and the relation text is shown in the relation block between the two. The 2.1.0 markers `&結婚`, `&離婚`, `亡`, and `＊` are no longer accepted.
+- The shapes for the sex identifiers `m` / `f` / `q` are now rectangle (male), circle (female), and trapezoid (unspecified).
+
+#### Added
+
+- `genogram` adds notation for the self (`本人` / `Client`, 8px border), black-filled persons (`黒塗り;` / `Black-filled;`), persons living together (`(同)` / `(H)`), multiple births (`I<number>;` / `M<number>;`), children connected to the parents with a dotted line (`点線;` / `dotted;`), and borderless persons (`無枠;` / `borderless;`).
+- Several first-level elements may be written in `genogram`, and the same person at the same level is merged into one, so remarriage and a spouse's family line can be drawn in one diagram.
+- The `genogram` layout places siblings from left to right in the order written, keeps other blocks out of a couple's horizontal line, and makes parent-child lines vertical where possible.
+
+#### Changed
+
+- Warning and error messages are now in English (for example `error: line 1: pie: input condition not satisfied: ...`).
+- When an error occurs, the program reports the first error and exits (no output file is created).
+
+#### Examples and tests
+
+- Example 9 (Japanese and English) has been rewritten in the new notation, and its converted results have been updated.
+- The test for reporting several errors in `tests/test_examples.py` has been changed to a test that checks the program exits at the first error.
+
 ## 2.1.0 — 2026-11-30
 
 ### 日本語

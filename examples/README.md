@@ -137,19 +137,21 @@ The first-level element is the center. The second-level elements are placed cloc
 Input: `example9_en.md` / Result: `out9_en.md` (block options `-t genogram`)
 
 ```text
-# m亡Grandfather&結婚fGrandmother
-## mFather&結婚fMother
-### m本人＊
+# mBlack-filled;Grandfather=---=fGrandmother
+## mFather(H)=---=fMother(H)
 ### fSister
-## fAunt&離婚m
+### mClient(H)
+### mI2;Brother1
+### mI2;Brother2
+## fAunt=//=m
 ### q
 ```
 
-- The grandparents are a married couple (`&結婚`), and the grandfather is deceased (`亡`).
-- The father and mother have two children: the index person (`本人`, emphasized with `＊`) and a sister. The index person keeps the gender-specific shape (a rectangle) with a very thick border, and the emphasis adds a yellow fill.
-- The aunt is divorced (`&離婚`) and has a child of other or unknown gender (`q`) with her former husband (`m` without a name).
+- The grandparents are a couple with a solid relation (`=---=`), and the grandfather is black-filled (`Black-filled;`).
+- The father and mother live together (`(H)`). Their children are a sister, the index person (`Client`, also living together), and twin brothers (`I2;`). The twins are connected to one relation block of the parents and to each other.
+- The aunt has a `//` relation with a man without a name (`m`), and they have a child of unspecified sex (`q`).
 
-The genogram markers are fixed tokens and are written as is in English documents too.
+The English markers `Client`, `Black-filled;`, `borderless;`, `dotted;`, and `(H)` can be used instead of the Japanese markers `本人`, `黒塗り;`, `無枠;`, `点線;`, and `(同)`.
 
 ## Example 10 — Reverse and bidirectional arrows
 

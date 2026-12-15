@@ -9,7 +9,9 @@
 
 ## Version
 
-`2.1.0`
+`2.2.0`
+
+In version 2.2.0, the notation of `genogram` has been completely revised. Couples are joined with `=relation=`, as in `mFather=---=fMother`, and persons living together, multiple births, black-filled persons, borderless persons, and children connected with dotted lines can be represented. The same person at the same level is merged into one, so several family lines can be drawn in one diagram. The 2.1.0 markers `&結婚`, `&離婚`, `亡`, and `＊` are no longer accepted. Warning and error messages are now in English. See [Changes from 2.1.0](#changes-from-210) for details.
 
 In version 2.1.0, `star` always uses a grid layout in which each block occupies one grid column, and the spacing between blocks is adjusted with `--layout spacyX` / `spacyY` / `spacyXY` (`--span`, `--radius`, and `--blockWidth` have been removed). The self (index person) in `genogram` is now drawn with a very thick border while keeping the gender-specific shape. See [Changes from 2.0.0](#changes-from-200) for details.
 
@@ -138,35 +140,40 @@ Each block occupies one grid column. The surrounding elements are placed on the 
 
 ### Genogram (`genogram`)
 
-`genogram` is new in version 2.0.0. Write the household of the top generation as a single first-level element, and describe the children's generations by increasing the number of `#` characters. Each element is either one person or a couple joined by `&結婚` (married) or `&離婚` (divorced).
+The notation of `genogram` has been completely revised in version 2.2.0. The heading level is the generation: write the top generation at the first level, and describe the children's generations by increasing the number of `#` characters. Each element is either one person or a couple written as `person=relation=person`. Several first-level elements may be written.
 
 ````markdown
 ```heading2diagram -t genogram
-# m亡Grandfather&結婚fGrandmother
-## mFather&結婚fMother
-### m本人＊
+# mBlack-filled;Grandfather=---=fGrandmother
+## mFather(H)=---=fMother(H)
 ### fSister
-## fAunt&離婚m
+### mClient(H)
+### mI2;Brother1
+### mI2;Brother2
+## fAunt=//=m
 ### q
 ```
 ````
 
 | Notation | Meaning | Rendering |
 |---|---|---|
-| Leading `m` / `f` / `q` (full-width `ｍ` / `ｆ` / `ｑ` also accepted) | Male / female / other or unknown | Rectangle / trapezoid / circle frame |
-| Text after the gender symbol | The person's name (omit it for a blank figure) | Text in the frame |
-| `person&結婚person` (`＆` also accepted) | Married couple | Black dot between the two |
-| `person&離婚person` | Divorced couple | White circle marked `//` between the two |
-| Name beginning with `亡` | Deceased | Black fill with white text |
-| Name ending with full-width `＊` | Emphasized | Yellow fill with a thick border |
-| Name `本人` (ignoring `＊`) | Self (the index person) | Very thick border on the gender-specific shape (with `＊`, a yellow fill is added) |
+| Leading `m` / `f` / `q` of a person (full-width `ｍ` / `ｆ` / `ｑ` also accepted) | Male / female / unspecified | Rectangle / circle / trapezoid frame |
+| Text after the sex identifier | Display text (omit it for a blank figure) | Text in the frame |
+| `person=relation text=person` | Couple (solid relation) | A rounded block showing the relation text (for example `---` or `//`) between the two, joined by solid lines |
+| `person=.relation text=person` | Couple (dotted relation) | The same, joined by dotted lines |
+| `Client` (or `本人`) right after the sex identifier | Self (the index person) | Very thick border (8px) |
+| `Black-filled;` (or `黒塗り;`) right after the sex identifier | Black-filled person | Black fill with white text |
+| `(H)` at the end of the display text (`（H）`, `(同)`, and `（同）` also accepted) | Living together | Light yellow fill with a thick border |
+| `I<number>;` / `M<number>;` right after the sex identifier | Multiple birth (the number is the count) | Connected to the parents through one relation block. With `I` the children are also joined to each other; with `M` they are not |
+| Leading `dotted;` (or `点線;`) of a person | Child connected to the parents with a dotted line | Dotted parent-child line |
+| Leading `borderless;` (or `無枠;`) of a person | Person without a frame (the sex identifier may be omitted) | No border and no fill |
 
-The markers `&結婚`, `&離婚`, `亡`, `本人`, and `＊` are fixed tokens and are written as is in English documents too.
-
-- Children are connected to the dot between a couple, or to the person if the parent household is a single person.
-- In a couple, the person whose name is written is treated as the family member of that generation (the one connected to the parents as a child). If both names are written, the left one (before `&`) is used.
-- `--layout` changes the spacing between generations and horizontally (`tight`: no empty row between generations; `spacyY` / `spacyXY`: two rows; otherwise one row).
-- Labels (`|label|`), line types, shapes, and colors are not used.
+- The children of a couple are connected to the relation block between the couple. Only a couple element may have children.
+- In a couple element of a child generation, the left person is the child of the parents (the right person is used if the left display text is empty and the right one is not). Write the blood relative on the left.
+- Siblings are placed from left to right in the order in which they are written. Write them from oldest to youngest.
+- Persons at the same level with the same sex identifier, modifiers, and display text are merged into one person. This represents remarriage and the family of a spouse. Persons with an empty display text, or with a display text consisting only of `✕`, `X`, or `x`, are not merged.
+- `--layout` changes the spacing between generations and horizontally (`tight`: no empty row between generations; `spacyY` / `spacyXY`: two rows; otherwise one row; `spacyX` / `spacyXY` also widen horizontally).
+- Labels (`|label|`), line types, shapes, and colors are not used. `borderless;` and `dotted;` are interpreted as `genogram` notation.
 
 ## Per-element attributes
 
@@ -250,6 +257,14 @@ These are written as block options on the opening fence line.
 
 Here `hier-*` is a collective term for `hier-mind`, `hier-mindlabel`, `hier-block`, and `hier-flow`, not an actual type ID. See the grammar document for details.
 
+## Changes from 2.1.0
+
+Version 2.2.0 changes the following:
+
+- The notation of `genogram` has been completely revised. The 2.1.0 markers `&結婚`, `&離婚`, `亡`, and `＊` are no longer accepted, so rewrite such inputs in the notation of [Genogram](#genogram-genogram). For example, `mGrandfather&結婚fGrandmother` becomes `mGrandfather=---=fGrandmother`, and `m亡Grandfather` can be written as `mBlack-filled;Grandfather`.
+- Several first-level elements may be written in `genogram`, and the same person at the same level is merged into one.
+- Warning and error messages are now in English (for example `error: line 1: pie: input condition not satisfied: ...`). When an error occurs, the program reports the first error and exits (no output file is created).
+
 ## Changes from 2.0.0
 
 Version 2.1.0 changes the following:
@@ -257,7 +272,7 @@ Version 2.1.0 changes the following:
 - `--span`, `--radius`, and `--blockWidth` of `star` have been removed. Writing them on the opening fence line now causes a block option error, so delete them. Use `--layout spacyX` / `spacyY` / `spacyXY` to adjust the spacing between blocks.
 - `star` always uses a grid layout based on the 2.0.0 `--layout tight`, regardless of `--layout`. An empty row for a line label is kept only when the labeled line runs mainly vertically (the row difference from the center is at least the column difference); when a labeled line is in the same row as the center, an empty column is kept on that side.
 - The self (`本人`) in `genogram` is drawn with a very thick border on the gender-specific shape (rectangle, trapezoid, or circle) instead of a double-frame shape (`fr-rect`, `hex`, or `dbl-circ`).
-- Blocks in warnings and errors are now written as `N行目のheading2diagramブロック`. When errors occur in several blocks or diagram types, all of them are reported before the program exits.
+- Blocks in warnings and errors are now written as `N行目のheading2diagramブロック`. When errors occur in several blocks or diagram types, all of them are reported before the program exits (in 2.2.0, messages are in English and the program exits at the first error).
 
 ## Migrating from 1.1.0
 
@@ -324,7 +339,7 @@ The program is designed to continue processing as far as possible even when part
 - Lines that cannot be interpreted as headings are ignored with a warning.
 - If a heading level is skipped, the line is treated as a child of the preceding level, with a warning.
 - A block without a closing fence extends to the end of the file, with a warning.
-- Warnings and errors are written to standard error. Line numbers refer to the whole Markdown file, and diagram-level warnings and errors are prefixed with `N行目のheading2diagramブロック` (the line number of the opening fence). Messages are in Japanese.
+- Warnings and errors are written to standard error in English. Line numbers refer to the whole Markdown file, and diagram-level warnings and errors include `line N` (the line number of the opening fence). When an error occurs, the program reports the first error and exits.
 - If `-t` is omitted, only the diagram types whose conditions are not met are skipped.
 - If a diagram type is given with `-t`, a violation of its conditions is an error.
 

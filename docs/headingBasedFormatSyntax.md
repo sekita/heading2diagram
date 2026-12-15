@@ -33,7 +33,7 @@ The types of diagrams that can be generated from the heading format are shown in
 | Represent information consisting of rows and columns. Make the header row and column N bold. `c` centers the elements. | table, tableN, tablec, tableNc | Each first-level element becomes the first column of a row, and the following second-level elements become the second and subsequent columns. Specify `1`, `2`, or `3` for N. |
 | Represent four quadrants based on two perspectives | quadrant | Specify two first-level elements representing the left and right sides of the horizontal axis. Under each, specify two second-level elements representing the lower and upper parts of the vertical axis. Each quadrant may contain up to nine third-level elements: the first is the quadrant heading, and up to eight subsequent elements are items within the quadrant. |
 | Represent a central element and its surrounding elements as a radial (star) diagram | star | Use a single first-level element as the center, and describe the surrounding elements at the second level. The second-level elements are placed clockwise around the center in the order in which they are written. Third and lower levels must not be used. See Table 2 for attribute specifications. |
-| Represent family relationships as a genogram | genogram | Use a single first-level element as the household of the top generation, and describe the children's generations by increasing the number of `#` characters. Each element is one person or a couple joined by `&結婚` or `&離婚`. See Section 3. Generated only when specified explicitly with `-t`. |
+| Represent family relationships as a genogram | genogram | Describe the top generation at the first level, and the children's generations by increasing the number of `#` characters. Each element is one person or a couple written as `person=relation=person`. See Section 3. Generated only when specified explicitly with `-t`. |
 
 ## 2. Attribute Specifications for Individual Elements
 
@@ -124,33 +124,38 @@ If a label is specified on a connecting line in `hier-mind`, `hier-mindlabel` is
 
 ## 3. Writing a Genogram
 
-In `genogram`, write the household of the top generation as a single first-level element, and describe the children's generations by increasing the number of `#` characters. Each element is one person, or a couple joined by `&結婚` (married) or `&離婚` (divorced). The full-width `＆` may be used instead of `&`.
+In `genogram`, the heading level is the generation. Describe the top generation at the first level, and the children's generations by increasing the number of `#` characters. Each element is one person, or a couple written as `person=relation=person`. Several first-level elements may be written. The notation was completely revised in version 2.2.0.
 
 ```text
-# m亡Grandfather&結婚fGrandmother
-## mFather&結婚fMother
-### m本人＊
+# mBlack-filled;Grandfather=---=fGrandmother
+## mFather(H)=---=fMother(H)
 ### fSister
-## fAunt&離婚m
+### mClient(H)
+### mI2;Brother1
+### mI2;Brother2
+## fAunt=//=m
 ### q
 ```
 
-A person is written as a leading gender symbol followed by a name (**Table 3**). If the name is omitted, a blank figure is drawn. The markers `&結婚`, `&離婚`, `亡`, `本人`, and `＊` are fixed tokens and are written as is in English documents too.
+A person is written as an optional leading modifier, a sex identifier, optional markers, and the display text (**Table 3**). If the display text is omitted, a blank figure is drawn. The Japanese markers `本人`, `黒塗り;`, `無枠;`, `点線;`, and `(同)` may be used instead of `Client`, `Black-filled;`, `borderless;`, `dotted;`, and `(H)`.
 
 **Table 3. Persons and Couples in genogram**
 
 | **Notation** | **Meaning** | **Rendering** |
 |---|---|---|
-| Leading `m`, `f`, or `q` (full-width `ｍ`, `ｆ`, `ｑ` also accepted) | Male, female, other or unknown | Rectangle, trapezoid, or circle frame |
-| `person&結婚person` | Married couple | A black dot between the two, connected by lines |
-| `person&離婚person` | Divorced couple | A white circle marked `//` between the two, connected by lines |
-| `亡` at the beginning of the name | Deceased | Black fill with white text |
-| Full-width `＊` at the end of the name | Emphasized | Yellow fill with a thick border |
-| Name `本人` (ignoring a trailing `＊` and anything from `\n`) | Self (the index person) | Very thick border on the gender-specific shape (rectangle, trapezoid, or circle); with a trailing `＊`, a yellow fill is added |
+| Sex identifier `m`, `f`, or `q` at the start of a person (full-width `ｍ`, `ｆ`, `ｑ` also accepted) | Male, female, unspecified | Rectangle, circle, trapezoid frame |
+| `person=relation text=person` | Couple (solid relation) | A rounded block showing the relation text (for example `---` or `//`) between the two, joined by solid lines. If the relation text is empty, the block is blank. |
+| `person=.relation text=person` | Couple (dotted relation) | The same, joined by dotted lines |
+| `Client` right after the sex identifier | Self (the index person) | Very thick border (8px) |
+| `Black-filled;` right after the sex identifier | Black-filled person | Black fill with white text |
+| `(H)` at the end of the display text (`（H）`, `(同)`, `（同）` also accepted) | Living together | Light yellow fill with a thick border |
+| `I<number>;` or `M<number>;` right after the sex identifier | Multiple birth (the number is the count) | The children are connected to one relation block of the parents. With `I` the children are also joined to each other; with `M` they are not. |
+| `dotted;` at the start of a person | Child connected to the parents with a dotted line | Dotted parent-child line |
+| `borderless;` at the start of a person | Person without a frame (the sex identifier may be omitted) | No border and no fill |
 
-Elements of a child generation are connected to the dot between a couple if the parent household is a couple, or to the person if it is a single person. In a couple, the person whose name is written is treated as the family member of that generation (the person connected to the parents); if both names are written, the person before `&` is used. It is therefore advisable to write the blood relative before `&`.
+The children of a couple are connected to the relation block between the couple. In a couple element of a child generation, the left person is the child of the parents (the right person is used if the left display text is empty and the right one is not), so the blood relative should be written on the left. Siblings are placed from left to right in the order in which they are written, so they should be written from oldest to youngest. Persons at the same level with the same sex identifier, modifiers, and display text are merged into one person, which makes it possible to represent remarriage and the family of a spouse. Persons with an empty display text, or with a display text consisting only of `✕`, `X`, or `x`, are not merged.
 
-Labels on connecting lines, line types, frame shapes, and colors are not used in `genogram`. Writing two or more `&結婚` / `&離婚` separators in one element, writing a person that does not begin with a gender symbol, or writing two or more first-level elements violates the input conditions.
+Labels on connecting lines, line types, frame shapes, and colors are not used in `genogram`. A single-person element with children, a person with neither a sex identifier nor `borderless;`, an element with exactly one `=`, and couples that form a cycle within a generation violate the input conditions.
 
 ## 4. Block Options for the Entire Diagram
 
@@ -189,8 +194,8 @@ If a hierarchy level is skipped—for example, if `###` appears immediately afte
 
 ### (3) Identification of Problematic Locations
 
-Warnings and errors are written to standard error as single-line text messages containing the line number. Line numbers refer to the whole Markdown document, and diagram-level warnings and errors indicate the line number of the opening fence of the block concerned as `N行目のheading2diagramブロック` ("the heading2diagram block at line N"). Each message uses a short format beginning with `warning:` or `error:`, making sequential review with a screen reader easier. The message text is in Japanese.
+Warnings and errors are written to standard error as single-line text messages containing the line number. Line numbers refer to the whole Markdown document, and diagram-level warnings and errors indicate the line number of the opening fence of the block concerned as `line N`. Each message uses a short format beginning with `warning:` or `error:`, making sequential review with a screen reader easier. The message text is in English.
 
 If `-t` is not specified in the block options, the required input conditions for each diagram type (**Table 1**) are evaluated individually. If the input does not satisfy the conditions for a particular diagram type, generation of only that type is skipped, while generation continues for other types whose conditions are satisfied.
 
-On the other hand, if a diagram type is explicitly specified using `-t` and the input does not satisfy the conditions required for that type, the unmet conditions are reported as errors and processing terminates. Errors in block options (an unknown type ID, a value outside the allowed choices, and so on) are also reported as errors. When errors occur in several blocks or diagram types, all of them are reported before the program exits, and nothing is output for the document.
+On the other hand, if a diagram type is explicitly specified using `-t` and the input does not satisfy the conditions required for that type, the unmet conditions are reported as errors and processing terminates. Errors in block options (an unknown type ID, a value outside the allowed choices, and so on) are also reported as errors. When an error occurs, the first error is reported and the program exits, and nothing is output for the document.

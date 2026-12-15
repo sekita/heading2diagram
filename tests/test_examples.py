@@ -90,17 +90,21 @@ class DocumentHandlingTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn("error:", result.stderr)
 
-    def testAllErrorsAreReported(self):
+    def testFirstErrorStopsConversion(self):
         text = ("```heading2diagram -t pie\n# 表題\n## 数値なし\n```\n\n"
                 "```heading2diagram -t quadrant\n# 軸\n```\n")
         result = self.runText(text)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
         errorLines = [line for line in result.stderr.splitlines() if line.startswith("error:")]
-        self.assertEqual(len(errorLines), 2)
-        self.assertIn("1行目のheading2diagramブロック", errorLines[0])
-        self.assertIn("6行目のheading2diagramブロック", errorLines[1])
+        self.assertEqual(len(errorLines), 1)
+        self.assertIn("line 1", errorLines[0])
 
+    def testGenogramSinglePersonWithChildrenIsError(self):
+        result = self.runText("```heading2diagram -t genogram\n# m父\n## m子\n```\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("error:", result.stderr)
 
 if __name__ == "__main__":
     unittest.main()
